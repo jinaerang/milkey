@@ -18,6 +18,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var lastSignature = ""
     /// 키보드가 마지막으로 글자를 넣거나 지운 시각
     private var lastOwnEdit: CFTimeInterval = 0
+    /// 아이폰 '텍스트 대치' 목록 (단축키 소문자 → 문구)
+    private var replacements: [String: String] = [:]
 
     // MARK: - 수명주기
 
@@ -45,6 +47,31 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         resetComposition()
         keyboardView.hapticsEnabled = hasFullAccess
         reload(force: true)
+        loadReplacements()
+    }
+
+    // MARK: - 텍스트 대치
+
+    /// 설정 > 일반 > 키보드 > 텍스트 대치 목록을 불러온다 (연락처 이름처럼 그대로인 항목은 제외)
+    private func loadReplacements() {
+        requestSupplementaryLexicon { [weak self] lexicon in
+            var map: [String: String] = [:]
+            for e in lexicon.entries where e.userInput != e.documentText && !e.userInput.isEmpty {
+                map[e.userInput.lowercased()] = e.documentText
+            }
+            DispatchQueue.main.async { self?.replacements = map }
+        }
+    }
+
+    /// 커서 앞 단어가 대치 단축키와 같으면 문구로 바꾼다. 바꿨으면 true.
+    private func applyReplacement() -> Bool {
+        guard !replacements.isEmpty,
+              let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty else { return false }
+        let word = String(before.reversed().prefix { !$0.isWhitespace }.reversed())
+        guard !word.isEmpty, let phrase = replacements[word.lowercased()] else { return false }
+        for _ in 0..<word.count { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(phrase)
+        return true
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -176,10 +203,12 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
         case .space:
             resetComposition()
+            _ = applyReplacement()
             proxy.insertText(" ")
 
         case .ret:
             resetComposition()
+            _ = applyReplacement()
             proxy.insertText("\n")
 
         case .backspace:
