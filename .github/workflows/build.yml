@@ -5,9 +5,14 @@ on:
     branches: [main]
   workflow_dispatch: {}
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
+    env:
+      VERSION: 0.2.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -28,6 +33,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION=$VERSION CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             build | tail -n 80
 
       - name: Package IPA
@@ -35,9 +41,53 @@ jobs:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Milkey.app Payload/
           ls Payload/Milkey.app/PlugIns
+          /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Milkey.app/Info.plist
           zip -qry Milkey.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
           name: Milkey-ipa
           path: Milkey.ipa
+
+      - name: SideStore source (apps.json)
+        run: |
+          python3 - <<'EOF'
+          import json, os, datetime
+          v = os.environ["VERSION"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          url = f"https://github.com/{repo}/releases/download/v{v}/Milkey.ipa"
+          size = os.path.getsize("Milkey.ipa")
+          date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          icon = f"https://raw.githubusercontent.com/{repo}/main/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
+          src = {
+            "name": "슥슥",
+            "identifier": "com.mykey.milkey.source",
+            "sourceURL": f"https://github.com/{repo}/releases/latest/download/apps.json",
+            "apps": [{
+              "name": "슥슥",
+              "bundleIdentifier": "com.mykey.milkey",
+              "developerName": "jinaerang",
+              "subtitle": "밀어서 쓰는 한글 키보드",
+              "localizedDescription": "밀어서 쓰는 한글 키보드",
+              "iconURL": icon,
+              "tintColor": "#E08C7A",
+              "version": v, "versionDate": date, "downloadURL": url, "size": size,
+              "versions": [{
+                "version": v, "buildVersion": os.environ["GITHUB_RUN_NUMBER"],
+                "date": date, "downloadURL": url, "size": size, "minOSVersion": "16.0"
+              }],
+              "appPermissions": {"entitlements": [], "privacy": {}}
+            }],
+            "news": []
+          }
+          json.dump(src, open("apps.json", "w"), ensure_ascii=False, indent=2)
+          EOF
+          cat apps.json
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          gh release create "v$VERSION" Milkey.ipa apps.json \
+            --title "슥슥 $VERSION" --notes "$NOTES" --latest
