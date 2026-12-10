@@ -220,7 +220,7 @@ final class KeyboardView: UIView {
     var hapticIntensity: CGFloat = 0.8
 
     /// 키보드 좌우 여백 (왼쪽 35×1.2, 오른쪽 35×1.1)
-    var leftInset: CGFloat = 46
+    var leftInset: CGFloat = 55
     var rightInset: CGFloat = 38.5
     /// 키보드 아래 여백
     var bottomInset: CGFloat = 14
@@ -429,7 +429,7 @@ final class KeyboardView: UIView {
             guard let self = self else { return }
             self.repeatFired = true
             self.delegate?.keyboardViewBackspace()
-            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
+            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.053, repeats: true) { [weak self] _ in
                 self?.delegate?.keyboardViewBackspace()
             }
         }

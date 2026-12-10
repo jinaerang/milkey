@@ -89,7 +89,7 @@ enum Layouts {
 
     // 열 너비: 자음1 | 자음2 | 빈칸 | 모음 | 오른쪽 기능열
     static let consonantW: CGFloat = 2.0
-    static let gapW: CGFloat = 1.04
+    static let gapW: CGFloat = 0.79  // 왼쪽 여백을 늘린 만큼(약 9pt) 줄임
     static let vowelW: CGFloat = 2.0
     static let sideW: CGFloat = 1.82
     static var totalW: CGFloat { consonantW * 2 + gapW + vowelW + sideW }
