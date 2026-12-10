@@ -98,5 +98,21 @@ struct HangulComposer {
         return Self.render(tokens) ?? ""
     }
 
+    /// ·· 키: 마지막 모음에 획 추가 (다시 누르면 원래대로)
+    static let strokeMap: [String: String] = [
+        "ㅏ": "ㅑ", "ㅑ": "ㅏ", "ㅓ": "ㅕ", "ㅕ": "ㅓ", "ㅗ": "ㅛ", "ㅛ": "ㅗ",
+        "ㅜ": "ㅠ", "ㅠ": "ㅜ", "ㅐ": "ㅒ", "ㅒ": "ㅐ", "ㅔ": "ㅖ", "ㅖ": "ㅔ",
+    ]
+
+    /// 성공하면 새 조합 글자, 바꿀 모음이 없으면 nil
+    mutating func addStroke() -> String? {
+        guard let last = tokens.last, let m = Self.strokeMap[last] else { return nil }
+        var t = tokens
+        t[t.count - 1] = m
+        guard let r = Self.render(t) else { return nil }
+        tokens = t
+        return r
+    }
+
     mutating func reset() { tokens = [] }
 }

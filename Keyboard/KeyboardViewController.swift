@@ -6,14 +6,15 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var heightConstraint: NSLayoutConstraint?
 
     private var composer = HangulComposer()
-    /// 조합 중이라 화면(입력창)에 임시로 들어가 있는 글자
+    /// 조합 중이라 입력창에 임시로 들어가 있는 글자
     private var displayed = ""
+    /// ⌫ 왼쪽 밀기로 지운 단어 (→ 밀기로 되돌리기용)
+    private var lastDeleted: String?
 
     private var mode: KeyboardMode = .hangul
     private var letterMode: KeyboardMode = .hangul
     private var shift: ShiftState = .off
     private var lastShiftTap = Date.distantPast
-    private var lastSpaceTime = Date.distantPast
     private var lastSignature = ""
 
     // MARK: - 수명주기
@@ -24,8 +25,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboardView.delegate = self
         view.addSubview(keyboardView)
         NSLayoutConstraint.activate([
-            keyboardView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 3),
-            keyboardView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -3),
+            keyboardView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            keyboardView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             keyboardView.topAnchor.constraint(equalTo: view.topAnchor),
             keyboardView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
@@ -58,37 +59,18 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private func keyboardHeight() -> CGFloat {
-        // 세로: 줄당 54pt (iOS 기본과 비슷), 가로: 줄당 40pt
+        // 5줄. 세로 줄당 47pt, 가로 줄당 37pt
         let landscape = traitCollection.verticalSizeClass == .compact
-        return landscape ? 4 * 40 + 6 : 4 * 54 + 6
+        return landscape ? 5 * 37 : 5 * 47
     }
 
     private func reload(force: Bool) {
-        let proxy = textDocumentProxy
-        let dark = proxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
-        let ret = Self.returnKey(proxy.returnKeyType ?? .default)
-        let globe = needsInputModeSwitchKey
-        let sig = "\(mode)|\(letterMode)|\(shift)|\(dark)|\(ret.label)|\(ret.blue)|\(globe)"
+        let dark = textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
+        let sig = "\(mode)|\(letterMode)|\(shift)|\(dark)"
         if !force && sig == lastSignature { return }
         lastSignature = sig
-        let rows = Layouts.rows(mode: mode, letterMode: letterMode, shift: shift,
-                                returnLabel: ret.label, returnBlue: ret.blue, showGlobe: globe)
+        let rows = Layouts.rows(mode: mode, letterMode: letterMode, shift: shift)
         keyboardView.configure(rows: rows, palette: dark ? .dark : .light)
-    }
-
-    private static func returnKey(_ type: UIReturnKeyType) -> (label: String, blue: Bool) {
-        switch type {
-        case .go: return ("이동", true)
-        case .google, .yahoo, .search: return ("검색", true)
-        case .join: return ("가입", true)
-        case .route: return ("경로", true)
-        case .send: return ("보내기", true)
-        case .done: return ("완료", true)
-        case .emergencyCall: return ("긴급통화", true)
-        case .next: return ("다음", false)
-        case .continue: return ("계속", false)
-        default: return ("줄바꿈", false)
-        }
     }
 
     // MARK: - 한글 조합
@@ -99,7 +81,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         if !text.isEmpty { proxy.insertText(text) }
     }
 
-    /// 사용자가 커서를 옮기는 등으로 조합 중 글자가 사라졌으면 조합을 끊는다.
+    /// 커서를 옮기는 등으로 조합 중 글자가 사라졌으면 조합을 끊는다.
     private func ensureConsistency() {
         guard !displayed.isEmpty else { return }
         if let before = textDocumentProxy.documentContextBeforeInput, !before.hasSuffix(displayed) {
@@ -119,10 +101,19 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         displayed = r.current
     }
 
+    private func addStroke() {
+        ensureConsistency()
+        guard !displayed.isEmpty, let r = composer.addStroke() else { return }
+        replaceDisplayed(with: r)
+        displayed = r
+    }
+
     // MARK: - KeyboardViewDelegate
 
     func keyboardView(_ view: KeyboardView, perform action: KeyAction) {
         let proxy = textDocumentProxy
+        if action != .undoDelete && action != .deleteWord && action != .none { lastDeleted = nil }
+
         switch action {
         case .jamo(let j):
             inputJamo(j)
@@ -135,16 +126,29 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
                 reload(force: false)
             }
 
+        case .addStroke:
+            addStroke()
+
         case .space:
             resetComposition()
-            insertSpace()
+            proxy.insertText(" ")
 
         case .ret:
             resetComposition()
             proxy.insertText("\n")
 
         case .backspace:
-            break // KeyboardView가 누르는 순간 keyboardViewBackspace()를 부름
+            keyboardViewBackspace()
+
+        case .deleteWord:
+            deleteWord()
+
+        case .undoDelete:
+            if let w = lastDeleted {
+                resetComposition()
+                proxy.insertText(w)
+                lastDeleted = nil
+            }
 
         case .shift:
             let now = Date()
@@ -161,15 +165,21 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
         case .toggleLanguage:
             resetComposition()
-            mode = (mode == .hangul) ? .english : .hangul
-            letterMode = mode
+            letterMode = (letterMode == .hangul) ? .english : .hangul
+            mode = letterMode
             shift = .off
             reload(force: false)
 
-        case .mode(let m):
+        case .cycleMode:
+            // 한글 → 123 → 기호 → 기호2 → 이모티콘 → 한글
             resetComposition()
-            mode = m
-            if m == .hangul || m == .english { letterMode = m }
+            switch mode {
+            case .hangul, .english: mode = .number
+            case .number: mode = .symbol1
+            case .symbol1: mode = .symbol2
+            case .symbol2: mode = .emoticon
+            case .emoticon: mode = letterMode
+            }
             reload(force: false)
 
         case .none:
@@ -178,6 +188,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     func keyboardViewBackspace() {
+        lastDeleted = nil
         ensureConsistency()
         if !displayed.isEmpty, let current = composer.backspace() {
             replaceDisplayed(with: current)
@@ -194,21 +205,16 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
     }
 
-    /// 스페이스 두 번 빠르게 → ". "
-    private func insertSpace() {
+    /// 커서 앞의 공백 + 단어 하나를 지운다.
+    private func deleteWord() {
+        resetComposition()
         let proxy = textDocumentProxy
-        let now = Date()
-        if now.timeIntervalSince(lastSpaceTime) < 0.45,
-           let before = proxy.documentContextBeforeInput,
-           before.hasSuffix(" "),
-           let prev = before.dropLast().last,
-           prev.isLetter || prev.isNumber {
-            proxy.deleteBackward()
-            proxy.insertText(". ")
-            lastSpaceTime = .distantPast
-        } else {
-            proxy.insertText(" ")
-            lastSpaceTime = now
-        }
+        var chars = Array(proxy.documentContextBeforeInput ?? "")
+        var removed: [Character] = []
+        while let c = chars.last, c.isWhitespace { removed.insert(c, at: 0); chars.removeLast() }
+        while let c = chars.last, !c.isWhitespace { removed.insert(c, at: 0); chars.removeLast() }
+        guard !removed.isEmpty else { return }
+        for _ in removed { proxy.deleteBackward() }
+        lastDeleted = String(removed)
     }
 }

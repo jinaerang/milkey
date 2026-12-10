@@ -1,22 +1,23 @@
 import UIKit
 
 // ─────────────────────────────────────────────────────────────
-//  키 배열 정의 — 배열을 바꾸고 싶으면 이 파일의 `hangulLetters`만 고치면 된다.
-//  j("ㄱ", up: "ㅋ", down: "ㄲ")  →  탭: ㄱ / 위로 밀기: ㅋ / 아래로 밀기: ㄲ
-//  left: / right: 도 같은 방식.
+//  키 배열 정의 — 배열을 바꾸고 싶으면 이 파일의 `hangulRows`만 고치면 된다.
+//  c("ㄱ", up: "ㄲ", down: "#", left: "ㅋ", right: "ㅋ")
+//     → 탭: ㄱ / 위로 밀기: ㄲ / 아래: # / 왼쪽·오른쪽: ㅋ
+//  자모(ㄱ~ㅎ, ㅏ~ㅣ)는 한글로 조합되고, 그 밖의 글자는 그대로 입력된다.
 // ─────────────────────────────────────────────────────────────
 
 enum Dir: Hashable { case up, down, left, right }
 
-enum KeyboardMode: Equatable { case hangul, english, number, symbol }
+enum KeyboardMode: Equatable { case hangul, english, number, symbol1, symbol2, emoticon }
 
 enum ShiftState: Equatable { case off, once, locked }
 
 enum KeyAction: Equatable {
     case jamo(String)          // 한글 자모 (조합됨)
     case text(String)          // 그대로 입력되는 문자
-    case backspace, space, ret, shift, nextKeyboard, toggleLanguage
-    case mode(KeyboardMode)
+    case backspace, deleteWord, undoDelete
+    case space, ret, shift, nextKeyboard, toggleLanguage, cycleMode, addStroke
     case none
 
     var displayText: String? {
@@ -27,7 +28,7 @@ enum KeyAction: Equatable {
     }
 }
 
-enum KeyStyle { case letter, special, returnKey, space }
+enum KeyStyle { case letter, special, blank, returnKey, space }
 
 struct KeySpec {
     var label: String
@@ -39,10 +40,11 @@ struct KeySpec {
     var fontSize: CGFloat?
     var highlighted: Bool
     var isSpacer: Bool
+    var showHints: Bool
 
     init(_ label: String = "", symbol: String? = nil, tap: KeyAction, swipes: [Dir: KeyAction] = [:],
          width: CGFloat = 1, style: KeyStyle = .letter, fontSize: CGFloat? = nil,
-         highlighted: Bool = false, isSpacer: Bool = false) {
+         highlighted: Bool = false, isSpacer: Bool = false, showHints: Bool = true) {
         self.label = label
         self.symbol = symbol
         self.tap = tap
@@ -52,6 +54,7 @@ struct KeySpec {
         self.fontSize = fontSize
         self.highlighted = highlighted
         self.isSpacer = isSpacer
+        self.showHints = showHints
     }
 
     func action(for dir: Dir?) -> KeyAction {
@@ -64,41 +67,77 @@ struct KeySpec {
 
 enum Layouts {
 
-    // MARK: - 한글 (딩굴 방식 초안: 왼손 자음 4열, 오른손 모음 2열)
+    /// 스페이스 오른쪽 문구 버튼
+    static let phrase = "ㅋㅋㅋ"
 
-    static let hangulLetters: [[KeySpec]] = [
+    // 열 너비: 자음1 | 자음2 | 빈칸 | 모음 | 오른쪽 기능열
+    static let consonantW: CGFloat = 2.0
+    static let gapW: CGFloat = 1.04
+    static let vowelW: CGFloat = 2.0
+    static let sideW: CGFloat = 0.91
+    static var totalW: CGFloat { consonantW * 2 + gapW + vowelW + sideW }
+
+    // MARK: - 한글
+
+    static let hangulRows: [[KeySpec]] = [
         [
-            j("ㄱ", up: "ㅋ", down: "ㄲ"),
-            j("ㄴ"),
-            j("ㄷ", up: "ㅌ", down: "ㄸ"),
-            j("ㄹ"),
-            j("ㅣ", up: "ㅗ", down: "ㅜ", left: "ㅓ", right: "ㅏ"),
-            j("ㅡ", up: "ㅛ", down: "ㅠ", left: "ㅕ", right: "ㅑ"),
+            c("ㄱ", up: "ㄲ", down: "#", left: "ㅋ", right: "ㅋ"),
+            c("ㄴ", up: "ㄸ", down: "ㄷ", left: "ㅌ", right: "ㅌ"),
+            blank(),
+            v("ㅢ", up: "ㅚ", down: "ㅟ", left: "ㅝ", right: "ㅘ"),
+            backspace(width: sideW),
         ],
         [
-            j("ㅁ"),
-            j("ㅂ", up: "ㅍ", down: "ㅃ"),
-            j("ㅅ", down: "ㅆ"),
-            j("ㅇ"),
-            j("ㅐ", up: "ㅒ", down: "ㅖ", left: "ㅔ", right: "ㅙ"),
-            j("ㅢ", up: "ㅚ", down: "ㅟ", left: "ㅝ", right: "ㅘ"),
+            c("ㄹ", up: "^", down: "_", left: "=", right: "-"),
+            c("ㅁ", up: "ㅃ", down: "ㅂ", left: "ㅍ", right: "ㅍ"),
+            blank(),
+            v("ㅣ", up: "ㅗ", down: "ㅜ", left: "ㅓ", right: "ㅏ"),
+            side("?", up: "!", down: "*", left: "+"),
         ],
         [
-            j("ㅈ", up: "ㅊ", down: "ㅉ"),
-            j("ㅎ"),
-            p(".", up: "?", down: "!", left: ",", right: "~"),
-            p(",", up: "'", down: "\"", left: "(", right: ")"),
-            backspace(width: 2),
+            c("ㅅ", up: "ㅆ", down: "2", left: "1", right: "3"),
+            c("ㅇ", up: "❤️", down: "5", left: "4", right: "6"),
+            blank(),
+            v("ㅡ", up: "ㅙ", down: "ㅞ", left: "ㅔ", right: "ㅐ"),
+            side(".", up: "\"", down: ",", left: "'"),
+        ],
+        [
+            c("ㅈ", up: "ㅉ", down: "~", left: "ㅊ", right: "ㅊ"),
+            c("ㅎ", up: "0", down: "8", left: "7", right: "9"),
+            blank(),
+            // ·· : 누르면 앞 모음에 획 추가 (ㅏ→ㅑ, ㅓ→ㅕ, ㅗ→ㅛ, ㅜ→ㅠ, ㅐ→ㅒ, ㅔ→ㅖ)
+            KeySpec("··", tap: .addStroke,
+                    swipes: [.up: .jamo("ㅛ"), .down: .jamo("ㅠ"), .left: .jamo("ㅕ"), .right: .jamo("ㅑ")],
+                    width: vowelW, fontSize: 24, showHints: false),
+            side("/", up: ":", down: ";", left: "@"),
         ],
     ]
 
-    // MARK: - 영어
+    /// 오른쪽 기능열 (숫자·기호 자판에서도 그대로 사용)
+    static var sideColumn: [KeySpec] { hangulRows.map { $0[$0.count - 1] } }
 
-    static func englishLetters(shift: ShiftState) -> [[KeySpec]] {
+    // MARK: - 숫자 / 기호 / 이모티콘 (4칸 + 오른쪽 기능열)
+
+    static let numberCells = [["1", "2", "3", "+"], ["4", "5", "6", "-"], ["7", "8", "9", "*"], [",", "0", ".", "="]]
+    static let symbol1Cells = [["!", "@", "#", "$"], ["%", "^", "&", "*"], ["(", ")", "-", "_"], ["=", "+", ";", ":"]]
+    static let symbol2Cells = [["[", "]", "{", "}"], ["<", ">", "\\", "|"], ["~", "`", "₩", "€"], ["•", "…", "°", "※"]]
+    static let emoticonCells = [["^^", "ㅠㅠ", "ㅎㅎ", "ㅋㅋ"], ["❤️", "👍", "😂", "🙏"], ["😊", "😭", "🥰", "🔥"], ["^_^", "-_-;", "ㅇㅇ", "ㄱㄱ"]]
+
+    static func page(_ cells: [[String]], fontSize: CGFloat = 22) -> [[KeySpec]] {
+        let w = (totalW - sideW) / 4
+        let side = sideColumn
+        return cells.enumerated().map { i, row in
+            row.map { KeySpec($0, tap: .text($0), width: w, fontSize: fontSize) } + [side[i]]
+        }
+    }
+
+    // MARK: - 영어 (숫자줄 + QWERTY)
+
+    static func englishRows(shift: ShiftState) -> [[KeySpec]] {
         func letters(_ s: String) -> [KeySpec] {
             s.map { ch in
                 let t = shift == .off ? String(ch) : String(ch).uppercased()
-                return KeySpec(t, tap: .text(t), fontSize: 23)
+                return KeySpec(t, tap: .text(t), fontSize: 22)
             }
         }
         let shiftSymbol: String
@@ -108,6 +147,7 @@ enum Layouts {
         case .locked: shiftSymbol = "capslock.fill"
         }
         return [
+            "1234567890".map { KeySpec(String($0), tap: .text(String($0)), fontSize: 20) },
             letters("qwertyuiop"),
             [spacer(0.5)] + letters("asdfghjkl") + [spacer(0.5)],
             [KeySpec(symbol: shiftSymbol, tap: .shift, width: 1.5, style: .special, highlighted: shift != .off)]
@@ -115,90 +155,95 @@ enum Layouts {
         ]
     }
 
-    // MARK: - 숫자 / 기호 (iOS 기본 배열)
-
-    static let numberLetters: [[KeySpec]] = [
-        texts("1234567890"),
-        texts("-/:;()₩&@\""),
-        [KeySpec("#+=", tap: .mode(.symbol), width: 1.5, style: .special, fontSize: 16)]
-            + texts(".,?!'", width: 1.4) + [backspace(width: 1.5)],
-    ]
-
-    static let symbolLetters: [[KeySpec]] = [
-        texts("[]{}#%^*+="),
-        texts("_\\|~<>$£¥•"),
-        [KeySpec("123", tap: .mode(.number), width: 1.5, style: .special, fontSize: 16)]
-            + texts(".,?!'", width: 1.4) + [backspace(width: 1.5)],
-    ]
-
     // MARK: - 전체 조립
 
-    static func rows(mode: KeyboardMode, letterMode: KeyboardMode, shift: ShiftState,
-                     returnLabel: String, returnBlue: Bool, showGlobe: Bool) -> [[KeySpec]] {
-        let ret = KeySpec(returnLabel, tap: .ret, style: returnBlue ? .returnKey : .special,
-                          fontSize: 16, highlighted: returnBlue)
-        func bottom(total: CGFloat, leading: [KeySpec], returnWidth: CGFloat, globeWidth: CGFloat) -> [KeySpec] {
-            var keys = leading
-            if showGlobe {
-                keys.append(KeySpec(symbol: "globe", tap: .nextKeyboard, width: globeWidth, style: .special))
-            }
-            var r = ret
-            r.width = returnWidth
-            let used = keys.reduce(0) { $0 + $1.width } + returnWidth
-            keys.append(KeySpec("스페이스", tap: .space, width: max(total - used, 1), style: .space, fontSize: 16))
-            keys.append(r)
-            return keys
-        }
-
+    static func cycleLabel(mode: KeyboardMode, letterMode: KeyboardMode) -> String {
         switch mode {
-        case .hangul:
-            return hangulLetters + [bottom(total: 6, leading: [
-                KeySpec("123", tap: .mode(.number), style: .special, fontSize: 16),
-                KeySpec("ABC", tap: .toggleLanguage, style: .special, fontSize: 16),
-            ], returnWidth: 1.5, globeWidth: 1)]
-        case .english:
-            return englishLetters(shift: shift) + [bottom(total: 10, leading: [
-                KeySpec("123", tap: .mode(.number), width: 1.25, style: .special, fontSize: 16),
-                KeySpec("한", tap: .toggleLanguage, width: 1.25, style: .special, fontSize: 16),
-            ], returnWidth: 2.5, globeWidth: 1.25)]
-        case .number, .symbol:
-            let back = KeySpec(letterMode == .hangul ? "가" : "ABC", tap: .mode(letterMode),
-                               width: 1.25, style: .special, fontSize: 16)
-            let body = mode == .number ? numberLetters : symbolLetters
-            return body + [bottom(total: 10, leading: [back], returnWidth: 2.5, globeWidth: 1.25)]
+        case .hangul, .english: return "123"
+        case .number: return "기호"
+        case .symbol1: return "기호2"
+        case .symbol2: return "^^"
+        case .emoticon: return letterMode == .hangul ? "한글" : "ABC"
         }
+    }
+
+    static func rows(mode: KeyboardMode, letterMode: KeyboardMode, shift: ShiftState) -> [[KeySpec]] {
+        let isEnglish = (mode == .english) || (mode != .hangul && letterMode == .english)
+        let total: CGFloat = mode == .english ? 10 : totalW
+        let unit: CGFloat = mode == .english ? 1.0 : 0.815
+
+        var bottom: [KeySpec] = [
+            KeySpec(cycleLabel(mode: mode, letterMode: letterMode), tap: .cycleMode,
+                    width: unit, style: .special, fontSize: 16),
+            KeySpec(isEnglish ? "한" : "ABC", tap: .toggleLanguage, width: unit, style: .special, fontSize: 16),
+            KeySpec(symbol: "globe", tap: .nextKeyboard, width: unit, style: .special),
+        ]
+        let phraseKey = KeySpec(phrase, tap: .text(phrase), width: unit, style: .special, fontSize: 13)
+        let returnKey = KeySpec(symbol: "arrow.turn.down.left", tap: .ret, width: unit * 1.25,
+                                style: .returnKey)
+        let used = bottom.reduce(0) { $0 + $1.width } + phraseKey.width + returnKey.width
+        bottom.append(KeySpec(symbol: "space", tap: .space, width: max(total - used, 1), style: .space))
+        bottom.append(phraseKey)
+        bottom.append(returnKey)
+
+        let body: [[KeySpec]]
+        switch mode {
+        case .hangul: body = hangulRows
+        case .english: body = englishRows(shift: shift)
+        case .number: body = page(numberCells)
+        case .symbol1: body = page(symbol1Cells)
+        case .symbol2: body = page(symbol2Cells)
+        case .emoticon: body = page(emoticonCells, fontSize: 20)
+        }
+        return body + [bottom]
     }
 
     // MARK: - 헬퍼
 
-    /// 한글 자모 키
-    static func j(_ tap: String, up: String? = nil, down: String? = nil,
-                  left: String? = nil, right: String? = nil) -> KeySpec {
+    /// 자모면 조합 입력, 아니면 문자 그대로
+    static func act(_ s: String) -> KeyAction {
+        HangulComposer.isConsonant(s) || HangulComposer.isVowel(s) ? .jamo(s) : .text(s)
+    }
+
+    static func swipes(up: String?, down: String?, left: String?, right: String?) -> [Dir: KeyAction] {
         var s: [Dir: KeyAction] = [:]
-        if let up = up { s[.up] = .jamo(up) }
-        if let down = down { s[.down] = .jamo(down) }
-        if let left = left { s[.left] = .jamo(left) }
-        if let right = right { s[.right] = .jamo(right) }
-        return KeySpec(tap, tap: .jamo(tap), swipes: s, fontSize: 24)
+        if let up = up { s[.up] = act(up) }
+        if let down = down { s[.down] = act(down) }
+        if let left = left { s[.left] = act(left) }
+        if let right = right { s[.right] = act(right) }
+        return s
     }
 
-    /// 문장부호 키 (밀기 가능)
-    static func p(_ tap: String, up: String? = nil, down: String? = nil,
+    /// 자음 키 (밀기 힌트 표시)
+    static func c(_ tap: String, up: String? = nil, down: String? = nil,
                   left: String? = nil, right: String? = nil) -> KeySpec {
-        var s: [Dir: KeyAction] = [:]
-        if let up = up { s[.up] = .text(up) }
-        if let down = down { s[.down] = .text(down) }
-        if let left = left { s[.left] = .text(left) }
-        if let right = right { s[.right] = .text(right) }
-        return KeySpec(tap, tap: .text(tap), swipes: s, fontSize: 24)
+        KeySpec(tap, tap: act(tap), swipes: swipes(up: up, down: down, left: left, right: right),
+                width: consonantW, fontSize: 25)
     }
 
-    static func texts(_ s: String, width: CGFloat = 1) -> [KeySpec] {
-        s.map { KeySpec(String($0), tap: .text(String($0)), width: width, fontSize: 22) }
+    /// 모음 키 (힌트 숨김)
+    static func v(_ tap: String, up: String? = nil, down: String? = nil,
+                  left: String? = nil, right: String? = nil) -> KeySpec {
+        KeySpec(tap, tap: act(tap), swipes: swipes(up: up, down: down, left: left, right: right),
+                width: vowelW, fontSize: 25, showHints: false)
     }
 
+    /// 오른쪽 기능열 문장부호 키
+    static func side(_ tap: String, up: String? = nil, down: String? = nil,
+                     left: String? = nil, right: String? = nil) -> KeySpec {
+        KeySpec(tap, tap: .text(tap), swipes: swipes(up: up, down: down, left: left, right: right),
+                width: sideW, style: .special, fontSize: 24)
+    }
+
+    static func blank() -> KeySpec {
+        KeySpec(tap: .none, width: gapW, style: .blank)
+    }
+
+    /// ⌫ : 탭 = 자모 하나 지우기, 길게 = 연속, ← 밀기 = 단어 지우기, → 밀기 = 되돌리기
     static func backspace(width: CGFloat) -> KeySpec {
-        KeySpec(symbol: "delete.left", tap: .backspace, width: width, style: .special)
+        KeySpec(symbol: "delete.left.fill", tap: .backspace,
+                swipes: [.left: .deleteWord, .right: .undoDelete],
+                width: width, style: .special, showHints: false)
     }
 
     static func spacer(_ w: CGFloat) -> KeySpec {

@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// 화면에 보이는 이름 (project.yml의 CFBundleDisplayName과 같이 바꾸기)
+let appName = "슥슥"
+
 @main
 struct MilkeyApp: App {
     var body: some Scene {
@@ -13,54 +16,51 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("1. 키보드 켜기") {
-                    Text("설정 › 일반 › 키보드 › 키보드 › 새로운 키보드 추가… › 밀키")
-                    Button("설정 열기") {
+                Section("키보드 켜기") {
+                    Text("iOS 설정 › 일반 › 키보드 › 키보드 › 새로운 키보드 추가 › \(appName)")
+                    Text("입력창에서 🌐 키를 길게 눌러 \(appName) 선택")
+                    Button("iOS 설정 열기") {
                         if let url = URL(string: UIApplication.openSettingsURLString) {
                             UIApplication.shared.open(url)
                         }
                     }
-                    Text("추가한 뒤 입력창에서 🌐 키를 길게 눌러 ‘밀키’를 고르세요.")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
 
-                Section("2. 입력 방법") {
-                    guide("자음 (왼손)", [
-                        "ㄱ  ↑ㅋ  ↓ㄲ",
-                        "ㄷ  ↑ㅌ  ↓ㄸ",
-                        "ㅂ  ↑ㅍ  ↓ㅃ",
-                        "ㅅ  ↓ㅆ",
-                        "ㅈ  ↑ㅊ  ↓ㅉ",
-                    ])
-                    guide("모음 (오른손)", [
-                        "ㅣ  →ㅏ  ←ㅓ  ↑ㅗ  ↓ㅜ",
-                        "ㅡ  →ㅑ  ←ㅕ  ↑ㅛ  ↓ㅠ",
-                        "ㅐ  ←ㅔ  ↑ㅒ  ↓ㅖ  →ㅙ",
-                        "ㅢ  →ㅘ  ←ㅝ  ↑ㅚ  ↓ㅟ",
-                        "ㅞ = ㅝ 다음 ㅣ",
-                    ])
-                    guide("기타", [
-                        ".  ↑?  ↓!  ←,  →~",
-                        ",  ↑'  ↓\"  ←(  →)",
-                        "스페이스 좌우로 밀기 = 커서 이동",
-                        "스페이스 두 번 = 마침표",
-                    ])
-                }
-
-                Section("3. 여기서 시험해 보기") {
-                    TextField("입력해 보세요", text: $text, axis: .vertical)
+                Section("입력해 보기") {
+                    TextField("여기를 눌러 \(appName)로 입력해 보세요", text: $text, axis: .vertical)
                         .lineLimit(3...8)
                 }
+
+                Section("자음") {
+                    line("누르기", "기본 자음")
+                    line("위", "된소리 (ㄲ ㄸ ㅃ ㅆ ㅉ)")
+                    line("좌·우", "거센소리 (ㅋ ㅌ ㅍ ㅊ)")
+                    line("아래", "예사소리(ㄷ ㅂ), 숫자, 기호")
+                }
+
+                Section("모음") {
+                    line("ㅢ 키", "↑ㅚ ↓ㅟ ←ㅝ →ㅘ")
+                    line("ㅣ 키", "↑ㅗ ↓ㅜ ←ㅓ →ㅏ")
+                    line("ㅡ 키", "↑ㅙ ↓ㅞ ←ㅔ →ㅐ")
+                    line("·· 키", "누르면 획 추가 (ㅏ→ㅑ) · ↑ㅛ ↓ㅠ ←ㅕ →ㅑ")
+                }
+
+                Section("그 밖에") {
+                    Text("⌫ 는 자모 단위로 지우고, 길게 누르면 계속 지웁니다.")
+                    Text("⌫ 를 왼쪽으로 밀면 단어 하나를 지우고, 바로 오른쪽으로 밀면 되돌립니다.")
+                    Text("스페이스를 좌우로 밀면 커서가 움직입니다.")
+                    Text("왼쪽 아래 버튼: 한글 → 123 → 기호 → 기호2 → 이모티콘")
+                    Text("ABC 키로 영어, 한 키로 한글. ⇧ 한 번은 다음 글자만, 두 번 빠르게는 Caps Lock.")
+                }
             }
-            .navigationTitle("밀키")
+            .navigationTitle(appName)
         }
     }
 
-    private func guide(_ title: String, _ lines: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.headline)
-            ForEach(lines, id: \.self) { Text($0).font(.system(.body, design: .monospaced)) }
+    private func line(_ k: String, _ v: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(k).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+            Text(v)
         }
-        .padding(.vertical, 2)
     }
 }
