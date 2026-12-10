@@ -69,7 +69,7 @@ final class KeyCapView: UIView {
 
         if let name = spec.symbol {
             icon.image = UIImage(systemName: name,
-                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium))
+                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
             icon.contentMode = .center
             face.addSubview(icon)
         }
@@ -79,7 +79,7 @@ final class KeyCapView: UIView {
                 guard let t = action.displayText else { continue }
                 let l = UILabel()
                 l.text = t
-                l.font = .systemFont(ofSize: 12, weight: .semibold)
+                l.font = .systemFont(ofSize: 10, weight: .semibold)
                 l.textAlignment = .center
                 l.adjustsFontSizeToFitWidth = true
                 l.minimumScaleFactor = 0.6
@@ -103,14 +103,14 @@ final class KeyCapView: UIView {
         face.layer.shadowPath = UIBezierPath(roundedRect: face.bounds, cornerRadius: Self.cornerRadius).cgPath
         pressOverlay.frame = face.bounds
         let w = face.bounds.width, h = face.bounds.height
-        let sideHintW = min(22, w * 0.28)
+        let sideHintW = min(18, w * 0.26)
         let hasSideHints = hints[.left] != nil || hints[.right] != nil
         label.frame = face.bounds.insetBy(dx: hasSideHints ? sideHintW : 2, dy: 0)
         icon.frame = face.bounds
         for (dir, l) in hints {
             switch dir {
-            case .up:    l.frame = CGRect(x: 0, y: 1, width: w, height: 14)
-            case .down:  l.frame = CGRect(x: 0, y: h - 15, width: w, height: 14)
+            case .up:    l.frame = CGRect(x: 0, y: 2, width: w, height: 12)
+            case .down:  l.frame = CGRect(x: 0, y: h - 14, width: w, height: 12)
             case .left:  l.frame = CGRect(x: 1, y: h / 2 - 7, width: sideHintW, height: 14)
             case .right: l.frame = CGRect(x: w - sideHintW - 1, y: h / 2 - 7, width: sideHintW, height: 14)
             }
@@ -185,6 +185,10 @@ final class KeyboardView: UIView {
         let cap: KeyCapView
         let start: CGPoint
         var dir: Dir?
+        /// 처음 밀기로 인식된 방향과 그 방향으로 가장 멀리 간 거리 (왕복 밀기 판정용)
+        var firstDir: Dir?
+        var peak: CGFloat = 0
+        var reversed = false
         var lastX: CGFloat
         var cursorMoved = false
         init(cap: KeyCapView, start: CGPoint) {
@@ -202,6 +206,9 @@ final class KeyboardView: UIView {
         didSet { if hapticsEnabled { haptic.prepare() } }
     }
     private let haptic = UIImpactFeedbackGenerator(style: .light)
+
+    /// 키보드 좌우 여백
+    var sideInset: CGFloat = 14
 
     /// 이 거리(pt) 이상 밀면 밀기로 인식
     var swipeThreshold: CGFloat = 18
@@ -239,8 +246,8 @@ final class KeyboardView: UIView {
         let rowH = bounds.height / CGFloat(caps.count)
         for (r, row) in caps.enumerated() {
             let units = row.reduce(0) { $0 + $1.spec.width }
-            let unitW = bounds.width / max(units, 1)
-            var x: CGFloat = 0
+            let unitW = (bounds.width - sideInset * 2) / max(units, 1)
+            var x: CGFloat = sideInset
             for cap in row {
                 let w = unitW * cap.spec.width
                 cap.frame = CGRect(x: x, y: rowH * CGFloat(r), width: w, height: rowH)
@@ -272,7 +279,7 @@ final class KeyboardView: UIView {
                 haptic.prepare()
             }
             if cap.spec.tap == .backspace { startRepeat() }
-            if cap.spec.previewText(for: nil) != nil { showCallout(for: cap, dir: nil) }
+            if cap.spec.showPreview, cap.spec.previewText(for: nil) != nil { showCallout(for: cap, dir: nil) }
         }
     }
 
@@ -304,10 +311,24 @@ final class KeyboardView: UIView {
                     newDir = dy > 0 ? .down : .up
                 }
             }
+            // 왕복 밀기: 처음 방향으로 간 뒤 반대로 swipeThreshold 이상 되돌아오면 reversed
+            if st.firstDir == nil, let d = newDir { st.firstDir = d }
+            if let f = st.firstDir {
+                let along: CGFloat
+                switch f {
+                case .left: along = -dx
+                case .right: along = dx
+                case .up: along = -dy
+                case .down: along = dy
+                }
+                st.peak = max(st.peak, along)
+                if st.peak - along >= swipeThreshold { st.reversed = true }
+            }
+
             if newDir != st.dir {
                 st.dir = newDir
                 if st.cap.spec.tap == .backspace, newDir != nil, !repeatFired { stopRepeat() }
-                if st.cap.spec.previewText(for: newDir) != nil {
+                if st.cap.spec.showPreview, st.cap.spec.previewText(for: newDir) != nil {
                     showCallout(for: st.cap, dir: newDir)
                 } else if calloutOwner === st.cap {
                     hideCallout()
@@ -328,7 +349,7 @@ final class KeyboardView: UIView {
                 if fired { continue } // 길게 눌러 이미 지웠음
             }
             if spec.tap == .space && st.cursorMoved { continue }
-            delegate?.keyboardView(self, perform: spec.action(for: st.dir))
+            delegate?.keyboardView(self, perform: spec.action(for: st.dir, firstDir: st.firstDir, reversed: st.reversed))
         }
         if touchStates.isEmpty { hideCallout() }
     }
