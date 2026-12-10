@@ -160,6 +160,16 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     ///  조합이 끊기며 글자가 씹히는 원인이 됐다. 이제 externalChange()로 판단한다.)
     private func ensureConsistency() {}
 
+    /// 키를 누르기 직전, 조합 중인 글자가 입력창에서 사라졌으면 조합을 끊는다.
+    /// (카톡 등에서 전송하면 앱이 입력창을 비우는데, 알림이 안 오거나 0.5초 안에
+    ///  와서 무시되면 다음 글자를 칠 때 이전 글자가 다시 써지던 문제.)
+    /// 방금 친 글자는 입력창 내용 갱신이 늦을 수 있어 0.5초 넘게 쉬었을 때만 확인한다.
+    private func dropStaleComposition() {
+        guard !displayed.isEmpty, CACurrentMediaTime() - lastOwnEdit > 0.5 else { return }
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        if !before.hasSuffix(displayed) { resetComposition() }
+    }
+
     private func resetComposition() {
         composer.reset()
         displayed = ""
@@ -183,6 +193,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     func keyboardView(_ view: KeyboardView, perform action: KeyAction) {
         let proxy = textDocumentProxy
+        dropStaleComposition()
         lastOwnEdit = CACurrentMediaTime()
         if action != .undoDelete && action != .deleteWord && action != .none { lastDeleted = nil }
 
@@ -262,6 +273,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     func keyboardViewBackspace() {
+        dropStaleComposition()
         lastOwnEdit = CACurrentMediaTime()
         lastDeleted = nil
         ensureConsistency()
