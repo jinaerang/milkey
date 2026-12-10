@@ -190,14 +190,17 @@ enum Layouts {
         let total: CGFloat = mode == .english ? 10 : totalW
         let unit: CGFloat = mode == .english ? 1.0 : 0.815
 
+        // 지구본 키는 아이폰 화면 왼쪽 아래에 기본으로 있어서 뺐다
         var bottom: [KeySpec] = [
             KeySpec(cycleLabel(mode: mode, letterMode: letterMode), tap: .cycleMode,
-                    width: unit, style: .special, fontSize: 14),
-            KeySpec(isEnglish ? "한" : "ABC", tap: .toggleLanguage, width: unit, style: .special, fontSize: 14, tint: .consonant),
-            KeySpec(symbol: "globe", tap: .nextKeyboard, width: unit, style: .special),
+                    width: unit * 1.25, style: .special, fontSize: 15),
+            KeySpec(isEnglish ? "한" : "ABC", tap: .toggleLanguage, width: unit * 1.25, style: .special, fontSize: 15, tint: .consonant),
         ]
-        let phraseKey = KeySpec(phrase, tap: .text(phrase), width: unit, style: .special, fontSize: 11, tint: .consonant)
-        let returnKey = KeySpec(symbol: "arrow.turn.down.left", tap: .ret, width: unit * 1.25,
+        // 영어 자판에서는 ㅋㅋㅋ 대신 .com
+        let phraseText = isEnglish ? ".com" : phrase
+        let phraseKey = KeySpec(phraseText, tap: .text(phraseText), width: unit * 1.35, style: .special,
+                                fontSize: 14, tint: .consonant)
+        let returnKey = KeySpec(symbol: "arrow.turn.down.left", tap: .ret, width: unit * 1.75,
                                 style: .returnKey)
         let used = bottom.reduce(0) { $0 + $1.width } + phraseKey.width + returnKey.width
         bottom.append(KeySpec(symbol: "space", tap: .space, width: max(total - used, 1), style: .space))
