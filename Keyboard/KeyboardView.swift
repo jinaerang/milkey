@@ -216,9 +216,12 @@ final class KeyboardView: UIView {
         didSet { if hapticsEnabled { haptic.prepare() } }
     }
     private let haptic = UIImpactFeedbackGenerator(style: .light)
+    /// 햅틱 세기 (0~1)
+    var hapticIntensity: CGFloat = 0.6
 
-    /// 키보드 좌우 여백
-    var sideInset: CGFloat = 35
+    /// 키보드 좌우 여백 (왼쪽 35×1.2, 오른쪽 35×1.1)
+    var leftInset: CGFloat = 42
+    var rightInset: CGFloat = 38.5
     /// 키보드 아래 여백
     var bottomInset: CGFloat = 14
 
@@ -258,8 +261,8 @@ final class KeyboardView: UIView {
         let rowH = (bounds.height - bottomInset) / CGFloat(caps.count)
         for (r, row) in caps.enumerated() {
             let units = row.reduce(0) { $0 + $1.spec.width }
-            let unitW = (bounds.width - sideInset * 2) / max(units, 1)
-            var x: CGFloat = sideInset
+            let unitW = (bounds.width - leftInset - rightInset) / max(units, 1)
+            var x: CGFloat = leftInset
             for cap in row {
                 let w = unitW * cap.spec.width
                 cap.frame = CGRect(x: x, y: rowH * CGFloat(r), width: w, height: rowH)
@@ -271,7 +274,8 @@ final class KeyboardView: UIView {
     // MARK: 히트 테스트
 
     private func cap(at p: CGPoint) -> KeyCapView? {
-        let all = caps.joined().filter { !$0.spec.isSpacer }
+        // 가운데 빈 칸과 여백을 눌러도 가장 가까운 키로 입력 (빈 칸에서 씹히지 않도록)
+        let all = caps.joined().filter { !$0.spec.isSpacer && $0.spec.style != .blank }
         if let c = all.first(where: { $0.frame.contains(p) }) { return c }
         return all.min { a, b in
             hypot(a.frame.midX - p.x, a.frame.midY - p.y) < hypot(b.frame.midX - p.x, b.frame.midY - p.y)
@@ -289,7 +293,7 @@ final class KeyboardView: UIView {
             order.append(st)
             cap.isPressed = true
             if hapticsEnabled {
-                haptic.impactOccurred()
+                haptic.impactOccurred(intensity: hapticIntensity)
                 haptic.prepare()
             }
             if cap.spec.tap == .backspace { startRepeat() }

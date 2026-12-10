@@ -16,6 +16,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private var shift: ShiftState = .off
     private var lastShiftTap = Date.distantPast
     private var lastSignature = ""
+    /// 키보드가 마지막으로 글자를 넣거나 지운 시각
+    private var lastOwnEdit: CFTimeInterval = 0
 
     // MARK: - 수명주기
 
@@ -67,9 +69,26 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         reload(force: true)
     }
 
+    override func textWillChange(_ textInput: UITextInput?) {
+        super.textWillChange(textInput)
+        externalChange()
+    }
+
+    override func selectionWillChange(_ textInput: UITextInput?) {
+        super.selectionWillChange(textInput)
+        externalChange()
+    }
+
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        externalChange()
         reload(force: false)
+    }
+
+    /// 사용자가 커서를 옮기거나 앱이 글자를 바꾸면 조합을 끊는다.
+    /// 키보드 자신의 입력 직후(0.5초 이내)에 오는 알림은 무시한다.
+    private func externalChange() {
+        if CACurrentMediaTime() - lastOwnEdit > 0.5 { resetComposition() }
     }
 
     private func keyboardHeight() -> CGFloat {
@@ -91,17 +110,15 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func replaceDisplayed(with text: String) {
         let proxy = textDocumentProxy
+        lastOwnEdit = CACurrentMediaTime()
         for _ in 0..<displayed.count { proxy.deleteBackward() }
         if !text.isEmpty { proxy.insertText(text) }
     }
 
     /// 커서를 옮기는 등으로 조합 중 글자가 사라졌으면 조합을 끊는다.
-    private func ensureConsistency() {
-        guard !displayed.isEmpty else { return }
-        if let before = textDocumentProxy.documentContextBeforeInput, !before.hasSuffix(displayed) {
-            resetComposition()
-        }
-    }
+    /// (이전엔 매 입력마다 입력창 내용을 읽어 비교했는데, 앱에 따라 내용 갱신이 늦어
+    ///  조합이 끊기며 글자가 씹히는 원인이 됐다. 이제 externalChange()로 판단한다.)
+    private func ensureConsistency() {}
 
     private func resetComposition() {
         composer.reset()
@@ -126,6 +143,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     func keyboardView(_ view: KeyboardView, perform action: KeyAction) {
         let proxy = textDocumentProxy
+        lastOwnEdit = CACurrentMediaTime()
         if action != .undoDelete && action != .deleteWord && action != .none { lastDeleted = nil }
 
         switch action {
@@ -202,6 +220,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     func keyboardViewBackspace() {
+        lastOwnEdit = CACurrentMediaTime()
         lastDeleted = nil
         ensureConsistency()
         if !displayed.isEmpty, let current = composer.backspace() {
@@ -215,6 +234,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     func keyboardViewMoveCursor(_ offset: Int) {
+        lastOwnEdit = CACurrentMediaTime()
         resetComposition()
         textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
     }
