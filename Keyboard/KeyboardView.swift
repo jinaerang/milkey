@@ -108,8 +108,11 @@ final class KeyCapView: UIView {
         icon.frame = face.bounds
         for (dir, l) in hints {
             switch dir {
-            case .up:    l.frame = CGRect(x: 0, y: 2, width: w, height: 12)
-            case .down:  l.frame = CGRect(x: 0, y: h - 14, width: w, height: 12)
+            // 키가 낮으면(가로 모드) 위·아래 힌트를 가운데 글자 오른쪽에 붙여 겹치지 않게
+            case .up:    l.frame = h < 36 ? CGRect(x: w / 2 + 9, y: 1, width: 14, height: h / 2 - 1)
+                                          : CGRect(x: 0, y: 2, width: w, height: 12)
+            case .down:  l.frame = h < 36 ? CGRect(x: w / 2 + 9, y: h / 2, width: 14, height: h / 2 - 1)
+                                          : CGRect(x: 0, y: h - 14, width: w, height: 12)
             case .left:  l.frame = CGRect(x: 1, y: h / 2 - 7, width: sideHintW, height: 14)
             case .right: l.frame = CGRect(x: w - sideHintW - 1, y: h / 2 - 7, width: sideHintW, height: 14)
             }
@@ -222,6 +225,8 @@ final class KeyboardView: UIView {
     /// 키보드 좌우 여백 (왼쪽 35×1.2, 오른쪽 35×1.1)
     var leftInset: CGFloat = 55
     var rightInset: CGFloat = 38.5
+    /// 키 영역 최대 폭 (가로 모드에서 키가 너무 넓어지지 않게)
+    var maxContentWidth: CGFloat = .greatestFiniteMagnitude
     /// 키보드 아래 여백
     var bottomInset: CGFloat = 14
 
@@ -261,8 +266,11 @@ final class KeyboardView: UIView {
         let rowH = (bounds.height - bottomInset) / CGFloat(caps.count)
         for (r, row) in caps.enumerated() {
             let units = row.reduce(0) { $0 + $1.spec.width }
-            let unitW = (bounds.width - leftInset - rightInset) / max(units, 1)
-            var x: CGFloat = leftInset
+            // 가로 모드처럼 화면이 넓으면 키 영역 폭을 제한하고 가운데 정렬
+            let avail = bounds.width - leftInset - rightInset
+            let contentW = min(avail, maxContentWidth)
+            let unitW = contentW / max(units, 1)
+            var x: CGFloat = leftInset + (avail - contentW) / 2
             for cap in row {
                 let w = unitW * cap.spec.width
                 cap.frame = CGRect(x: x, y: rowH * CGFloat(r), width: w, height: rowH)

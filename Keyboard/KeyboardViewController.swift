@@ -113,6 +113,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             keyboardView.leftInset = 55
             keyboardView.rightInset = 38.5
         }
+        let landscape = traitCollection.verticalSizeClass == .compact
+        keyboardView.maxContentWidth = landscape ? (mode == .english ? 640 : 480) : .greatestFiniteMagnitude
         keyboardView.configure(rows: rows, palette: .standard)
         heightConstraint?.constant = keyboardHeight()
     }
