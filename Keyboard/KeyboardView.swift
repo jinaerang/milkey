@@ -190,13 +190,24 @@ final class KeyboardView: UIView {
         var reversed = false
         var lastX: CGFloat
         var cursorMoved = false
+        /// 입력 순서 보장용 (누른 순서대로 입력)
+        let beganAt: CFTimeInterval
+        var done = false
+        var result: KeyAction?
+        var detached = false
         init(cap: KeyCapView, start: CGPoint) {
             self.cap = cap
             self.start = start
             self.lastX = start.x
+            self.beganAt = CACurrentMediaTime()
         }
     }
     private var touchStates: [ObjectIdentifier: TouchState] = [:]
+    /// 누른 순서대로 줄 세운 터치들. 먼저 누른 손가락이 아직 떼지지 않았으면 뒤 입력을 잠깐 기다린다.
+    private var order: [TouchState] = []
+    private var flushTimer: Timer?
+    /// 먼저 누른 손가락을 이 시간(초)보다 오래 누르고 있으면 더 기다리지 않는다
+    var rollWait: CFTimeInterval = 0.3
     private var repeatTimer: Timer?
     private var repeatFired = false
 
@@ -273,7 +284,9 @@ final class KeyboardView: UIView {
         for t in touches {
             let p = t.location(in: self)
             guard let cap = cap(at: p), cap.spec.style != .blank else { continue }
-            touchStates[ObjectIdentifier(t)] = TouchState(cap: cap, start: p)
+            let st = TouchState(cap: cap, start: p)
+            touchStates[ObjectIdentifier(t)] = st
+            order.append(st)
             cap.isPressed = true
             if hapticsEnabled {
                 haptic.impactOccurred()
@@ -344,15 +357,53 @@ final class KeyboardView: UIView {
             st.cap.isPressed = false
             if calloutOwner === st.cap { hideCallout() }
             let spec = st.cap.spec
+            var result: KeyAction? = spec.action(for: st.dir, firstDir: st.firstDir, reversed: st.reversed)
             if spec.tap == .backspace {
                 let fired = repeatFired
                 stopRepeat()
-                if fired { continue } // 길게 눌러 이미 지웠음
+                if fired { result = nil } // 길게 눌러 이미 지웠음
             }
-            if spec.tap == .space && st.cursorMoved { continue }
-            delegate?.keyboardView(self, perform: spec.action(for: st.dir, firstDir: st.firstDir, reversed: st.reversed))
+            if spec.tap == .space && st.cursorMoved { result = nil }
+            finish(st, result: result)
         }
+        flush()
         if touchStates.isEmpty { hideCallout() }
+    }
+
+    /// 터치 하나가 끝남. 순서 대기열에서 빠진(오래 누른) 터치면 바로 입력.
+    private func finish(_ st: TouchState, result: KeyAction?) {
+        if st.detached {
+            if let a = result { delegate?.keyboardView(self, perform: a) }
+        } else {
+            st.done = true
+            st.result = result
+        }
+    }
+
+    /// 누른 순서대로 입력을 내보낸다. 맨 앞 손가락이 아직 눌려 있으면 잠깐 기다린다.
+    private func flush() {
+        flushTimer?.invalidate()
+        flushTimer = nil
+        let now = CACurrentMediaTime()
+        while let head = order.first {
+            if head.done {
+                order.removeFirst()
+                if let a = head.result { delegate?.keyboardView(self, perform: a) }
+                continue
+            }
+            if now - head.beganAt >= rollWait {
+                head.detached = true // 오래 누르고 있는 손가락은 순서에서 제외
+                order.removeFirst()
+                continue
+            }
+            break
+        }
+        if order.contains(where: { $0.done }), let head = order.first {
+            let wait = max(rollWait - (now - head.beganAt), 0.01)
+            flushTimer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+                self?.flush()
+            }
+        }
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -360,7 +411,9 @@ final class KeyboardView: UIView {
             guard let st = touchStates.removeValue(forKey: ObjectIdentifier(t)) else { continue }
             st.cap.isPressed = false
             if st.cap.spec.tap == .backspace { stopRepeat() }
+            finish(st, result: nil)
         }
+        flush()
         if touchStates.isEmpty { hideCallout() }
     }
 

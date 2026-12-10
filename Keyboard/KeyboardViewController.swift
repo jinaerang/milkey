@@ -23,6 +23,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         super.viewDidLoad()
         keyboardView.translatesAutoresizingMaskIntoConstraints = false
         keyboardView.delegate = self
+        view.isMultipleTouchEnabled = true
         view.addSubview(keyboardView)
         NSLayoutConstraint.activate([
             keyboardView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -40,6 +41,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         resetComposition()
+        keyboardView.hapticsEnabled = hasFullAccess
         reload(force: true)
     }
 
@@ -74,11 +76,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         // 5줄. 세로 줄당 47pt, 가로 줄당 37pt
         let landscape = traitCollection.verticalSizeClass == .compact
         // + 아래 여백 14pt (KeyboardView.bottomInset)
-        return (landscape ? 5 * 37 : 5 * 47) + 14
+        return (landscape ? 5 * 33 : 5 * 42) + 14
     }
 
     private func reload(force: Bool) {
-        keyboardView.hapticsEnabled = hasFullAccess
         let sig = "\(mode)|\(letterMode)|\(shift)"
         if !force && sig == lastSignature { return }
         lastSignature = sig

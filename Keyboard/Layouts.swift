@@ -53,7 +53,7 @@ struct KeySpec {
     init(_ label: String = "", symbol: String? = nil, tap: KeyAction, swipes: [Dir: KeyAction] = [:],
          width: CGFloat = 1, style: KeyStyle = .letter, fontSize: CGFloat? = nil,
          highlighted: Bool = false, isSpacer: Bool = false, showHints: Bool = true,
-         showPreview: Bool = true, tint: KeyTint = .none) {
+         showPreview: Bool = false, tint: KeyTint = .none) {
         self.showPreview = showPreview
         self.tint = tint
         self.label = label
