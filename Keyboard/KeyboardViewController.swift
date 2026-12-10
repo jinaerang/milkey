@@ -65,6 +65,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     }
 
     private func reload(force: Bool) {
+        keyboardView.hapticsEnabled = hasFullAccess
         let dark = textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
         let sig = "\(mode)|\(letterMode)|\(shift)|\(dark)"
         if !force && sig == lastSignature { return }

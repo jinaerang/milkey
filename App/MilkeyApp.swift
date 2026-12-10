@@ -19,6 +19,8 @@ struct ContentView: View {
                 Section("키보드 켜기") {
                     Text("iOS 설정 › 일반 › 키보드 › 키보드 › 새로운 키보드 추가 › \(appName)")
                     Text("입력창에서 🌐 키를 길게 눌러 \(appName) 선택")
+                    Text("햅틱을 쓰려면 \(appName) › '전체 접근 허용'을 켜세요. 네트워크를 쓰지 않으며 입력 내용을 저장하거나 보내지 않습니다.")
+                        .font(.footnote).foregroundStyle(.secondary)
                     Button("iOS 설정 열기") {
                         if let url = URL(string: UIApplication.openSettingsURLString) {
                             UIApplication.shared.open(url)

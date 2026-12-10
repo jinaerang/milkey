@@ -195,6 +195,12 @@ final class KeyboardView: UIView {
     private var repeatTimer: Timer?
     private var repeatFired = false
 
+    /// 키 누를 때 햅틱 ('전체 접근 허용'이 켜져 있어야 작동)
+    var hapticsEnabled = false {
+        didSet { if hapticsEnabled { haptic.prepare() } }
+    }
+    private let haptic = UIImpactFeedbackGenerator(style: .light)
+
     /// 이 거리(pt) 이상 밀면 밀기로 인식
     var swipeThreshold: CGFloat = 18
     /// 스페이스를 이만큼 밀 때마다 커서 한 칸 이동
@@ -259,6 +265,10 @@ final class KeyboardView: UIView {
             guard let cap = cap(at: p), cap.spec.style != .blank else { continue }
             touchStates[ObjectIdentifier(t)] = TouchState(cap: cap, start: p)
             cap.isPressed = true
+            if hapticsEnabled {
+                haptic.impactOccurred()
+                haptic.prepare()
+            }
             if cap.spec.tap == .backspace { startRepeat() }
             if cap.spec.previewText(for: nil) != nil { showCallout(for: cap, dir: nil) }
         }
