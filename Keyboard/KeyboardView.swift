@@ -293,7 +293,7 @@ final class KeyboardView: UIView {
             order.append(st)
             cap.isPressed = true
             if hapticsEnabled {
-                haptic.impactOccurred(intensity: hapticIntensity)
+                tick()
                 haptic.prepare()
             }
             if cap.spec.tap == .backspace { startRepeat() }
@@ -429,10 +429,19 @@ final class KeyboardView: UIView {
             guard let self = self else { return }
             self.repeatFired = true
             self.delegate?.keyboardViewBackspace()
+            self.tick()
             self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.053, repeats: true) { [weak self] _ in
                 self?.delegate?.keyboardViewBackspace()
+                self?.tick() // 지워지는 글자마다 햅틱
             }
         }
+    }
+
+    /// 햅틱 한 번
+    private func tick() {
+        guard hapticsEnabled else { return }
+        haptic.impactOccurred(intensity: hapticIntensity)
+        haptic.prepare()
     }
 
     private func stopRepeat() {

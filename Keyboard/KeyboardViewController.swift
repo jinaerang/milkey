@@ -103,6 +103,14 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         if !force && sig == lastSignature { return }
         lastSignature = sig
         let rows = Layouts.rows(mode: mode, letterMode: letterMode, shift: shift)
+        // 영어 자판은 키가 많아 좌우 여백 없이 꽉 채움
+        if mode == .english {
+            keyboardView.leftInset = 0
+            keyboardView.rightInset = 0
+        } else {
+            keyboardView.leftInset = 55
+            keyboardView.rightInset = 38.5
+        }
         keyboardView.configure(rows: rows, palette: .standard)
     }
 
