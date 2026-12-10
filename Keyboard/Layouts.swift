@@ -91,7 +91,7 @@ enum Layouts {
     static let consonantW: CGFloat = 2.0
     static let gapW: CGFloat = 1.04
     static let vowelW: CGFloat = 2.0
-    static let sideW: CGFloat = 0.91
+    static let sideW: CGFloat = 1.82
     static var totalW: CGFloat { consonantW * 2 + gapW + vowelW + sideW }
 
     // MARK: - 한글

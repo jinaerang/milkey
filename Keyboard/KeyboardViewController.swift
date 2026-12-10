@@ -95,7 +95,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         // 5줄. 세로 줄당 47pt, 가로 줄당 37pt
         let landscape = traitCollection.verticalSizeClass == .compact
         // + 아래 여백 14pt (KeyboardView.bottomInset)
-        return (landscape ? 5 * 33 : 5 * 42) + 14
+        return (landscape ? 5 * 35 : 5 * 45) + 14
     }
 
     private func reload(force: Bool) {
