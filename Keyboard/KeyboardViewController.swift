@@ -66,12 +66,11 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
 
     private func reload(force: Bool) {
         keyboardView.hapticsEnabled = hasFullAccess
-        let dark = textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
-        let sig = "\(mode)|\(letterMode)|\(shift)|\(dark)"
+        let sig = "\(mode)|\(letterMode)|\(shift)"
         if !force && sig == lastSignature { return }
         lastSignature = sig
         let rows = Layouts.rows(mode: mode, letterMode: letterMode, shift: shift)
-        keyboardView.configure(rows: rows, palette: dark ? .dark : .light)
+        keyboardView.configure(rows: rows, palette: .standard)
     }
 
     // MARK: - 한글 조합

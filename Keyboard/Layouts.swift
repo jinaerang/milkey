@@ -30,6 +30,9 @@ enum KeyAction: Equatable {
 
 enum KeyStyle { case letter, special, blank, returnKey, space }
 
+/// 글자 키 색 구분 (자음 = 빨강 계열, 모음 = 파랑 계열)
+enum KeyTint { case none, consonant, vowel }
+
 struct KeySpec {
     var label: String
     var symbol: String?
@@ -41,10 +44,13 @@ struct KeySpec {
     var highlighted: Bool
     var isSpacer: Bool
     var showHints: Bool
+    var tint: KeyTint
 
     init(_ label: String = "", symbol: String? = nil, tap: KeyAction, swipes: [Dir: KeyAction] = [:],
          width: CGFloat = 1, style: KeyStyle = .letter, fontSize: CGFloat? = nil,
-         highlighted: Bool = false, isSpacer: Bool = false, showHints: Bool = true) {
+         highlighted: Bool = false, isSpacer: Bool = false, showHints: Bool = true,
+         tint: KeyTint = .none) {
+        self.tint = tint
         self.label = label
         self.symbol = symbol
         self.tap = tap
@@ -108,7 +114,7 @@ enum Layouts {
             // ·· : 누르면 앞 모음에 획 추가 (ㅏ→ㅑ, ㅓ→ㅕ, ㅗ→ㅛ, ㅜ→ㅠ, ㅐ→ㅒ, ㅔ→ㅖ)
             KeySpec("··", tap: .addStroke,
                     swipes: [.up: .jamo("ㅛ"), .down: .jamo("ㅠ"), .left: .jamo("ㅕ"), .right: .jamo("ㅑ")],
-                    width: vowelW, fontSize: 24, showHints: false),
+                    width: vowelW, fontSize: 24, showHints: false, tint: .vowel),
             side("/", up: ":", down: ";", left: "@"),
         ],
     ]
@@ -127,7 +133,7 @@ enum Layouts {
         let w = (totalW - sideW) / 4
         let side = sideColumn
         return cells.enumerated().map { i, row in
-            row.map { KeySpec($0, tap: .text($0), width: w, fontSize: fontSize) } + [side[i]]
+            row.map { KeySpec($0, tap: .text($0), width: w, fontSize: fontSize, tint: .consonant) } + [side[i]]
         }
     }
 
@@ -137,7 +143,7 @@ enum Layouts {
         func letters(_ s: String) -> [KeySpec] {
             s.map { ch in
                 let t = shift == .off ? String(ch) : String(ch).uppercased()
-                return KeySpec(t, tap: .text(t), fontSize: 22)
+                return KeySpec(t, tap: .text(t), fontSize: 22, tint: .consonant)
             }
         }
         let shiftSymbol: String
@@ -175,10 +181,10 @@ enum Layouts {
         var bottom: [KeySpec] = [
             KeySpec(cycleLabel(mode: mode, letterMode: letterMode), tap: .cycleMode,
                     width: unit, style: .special, fontSize: 16),
-            KeySpec(isEnglish ? "한" : "ABC", tap: .toggleLanguage, width: unit, style: .special, fontSize: 16),
+            KeySpec(isEnglish ? "한" : "ABC", tap: .toggleLanguage, width: unit, style: .special, fontSize: 16, tint: .consonant),
             KeySpec(symbol: "globe", tap: .nextKeyboard, width: unit, style: .special),
         ]
-        let phraseKey = KeySpec(phrase, tap: .text(phrase), width: unit, style: .special, fontSize: 13)
+        let phraseKey = KeySpec(phrase, tap: .text(phrase), width: unit, style: .special, fontSize: 13, tint: .consonant)
         let returnKey = KeySpec(symbol: "arrow.turn.down.left", tap: .ret, width: unit * 1.25,
                                 style: .returnKey)
         let used = bottom.reduce(0) { $0 + $1.width } + phraseKey.width + returnKey.width
@@ -218,21 +224,21 @@ enum Layouts {
     static func c(_ tap: String, up: String? = nil, down: String? = nil,
                   left: String? = nil, right: String? = nil) -> KeySpec {
         KeySpec(tap, tap: act(tap), swipes: swipes(up: up, down: down, left: left, right: right),
-                width: consonantW, fontSize: 25)
+                width: consonantW, fontSize: 25, tint: .consonant)
     }
 
     /// 모음 키 (힌트 숨김)
     static func v(_ tap: String, up: String? = nil, down: String? = nil,
                   left: String? = nil, right: String? = nil) -> KeySpec {
         KeySpec(tap, tap: act(tap), swipes: swipes(up: up, down: down, left: left, right: right),
-                width: vowelW, fontSize: 25, showHints: false)
+                width: vowelW, fontSize: 25, showHints: false, tint: .vowel)
     }
 
     /// 오른쪽 기능열 문장부호 키
     static func side(_ tap: String, up: String? = nil, down: String? = nil,
                      left: String? = nil, right: String? = nil) -> KeySpec {
         KeySpec(tap, tap: .text(tap), swipes: swipes(up: up, down: down, left: left, right: right),
-                width: sideW, style: .special, fontSize: 24)
+                width: sideW, style: .special, fontSize: 24, tint: .consonant)
     }
 
     static func blank() -> KeySpec {
@@ -243,7 +249,7 @@ enum Layouts {
     static func backspace(width: CGFloat) -> KeySpec {
         KeySpec(symbol: "delete.left.fill", tap: .backspace,
                 swipes: [.left: .deleteWord, .right: .undoDelete],
-                width: width, style: .special, showHints: false)
+                width: width, style: .special, showHints: false, tint: .consonant)
     }
 
     static func spacer(_ w: CGFloat) -> KeySpec {

@@ -1,37 +1,26 @@
 import UIKit
 
-// MARK: - 색상 (평면 격자형)
+// MARK: - 색상 (고정: 자음 = 산호빨강, 모음·기능 = 하늘파랑, 힌트 = 노랑)
 
 struct Palette {
-    let letterKey: UIColor
-    let letterPressed: UIColor
-    let specialKey: UIColor
-    let blankKey: UIColor
-    let separator: UIColor
+    let consonantKey: UIColor
+    let vowelKey: UIColor
+    let pressedOverlay: UIColor
+    let shadow: UIColor
     let text: UIColor
     let hint: UIColor
-    let accent: UIColor
+    let calloutBg: UIColor
+    let calloutText: UIColor
 
-    static let light = Palette(
-        letterKey: .white,
-        letterPressed: UIColor(red: 0.86, green: 0.86, blue: 0.89, alpha: 1),
-        specialKey: UIColor(red: 0.78, green: 0.79, blue: 0.83, alpha: 1),
-        blankKey: UIColor(red: 0.85, green: 0.85, blue: 0.89, alpha: 1),
-        separator: UIColor(red: 0.88, green: 0.88, blue: 0.91, alpha: 1),
-        text: .black,
-        hint: UIColor(white: 0.55, alpha: 1),
-        accent: UIColor(red: 0.37, green: 0.36, blue: 0.90, alpha: 1)
-    )
-
-    static let dark = Palette(
-        letterKey: UIColor(white: 0.20, alpha: 1),
-        letterPressed: UIColor(white: 0.32, alpha: 1),
-        specialKey: UIColor(white: 0.30, alpha: 1),
-        blankKey: UIColor(white: 0.25, alpha: 1),
-        separator: UIColor(white: 0.12, alpha: 1),
-        text: .white,
-        hint: UIColor(white: 0.62, alpha: 1),
-        accent: UIColor(red: 0.37, green: 0.36, blue: 0.90, alpha: 1)
+    static let standard = Palette(
+        consonantKey: UIColor(red: 0.91, green: 0.55, blue: 0.48, alpha: 1),
+        vowelKey: UIColor(red: 0.66, green: 0.80, blue: 0.92, alpha: 1),
+        pressedOverlay: UIColor(white: 0.0, alpha: 0.18),
+        shadow: UIColor(white: 0.0, alpha: 0.30),
+        text: UIColor(red: 0.20, green: 0.22, blue: 0.40, alpha: 1),
+        hint: UIColor(red: 0.98, green: 0.92, blue: 0.30, alpha: 1),
+        calloutBg: .white,
+        calloutText: .black
     )
 }
 
@@ -44,8 +33,11 @@ final class KeyCapView: UIView {
     private let label = UILabel()
     private let icon = UIImageView()
     private var hints: [Dir: UILabel] = [:]
-    /// 격자선 두께의 절반
-    static let line: CGFloat = 0.25
+    /// 키 사이 간격의 절반 (가로, 세로)
+    static let gapX: CGFloat = 3
+    static let gapY: CGFloat = 4
+    static let cornerRadius: CGFloat = 12
+    private let pressOverlay = UIView()
 
     var isPressed = false {
         didSet { if oldValue != isPressed { applyColors() } }
@@ -56,8 +48,17 @@ final class KeyCapView: UIView {
         self.palette = palette
         super.init(frame: .zero)
         isUserInteractionEnabled = false
-        isHidden = spec.isSpacer
+        isHidden = spec.isSpacer || spec.style == .blank
+        face.layer.cornerRadius = Self.cornerRadius
+        face.layer.shadowColor = palette.shadow.cgColor
+        face.layer.shadowOpacity = 1
+        face.layer.shadowRadius = 0
+        face.layer.shadowOffset = CGSize(width: 0, height: 1.5)
         addSubview(face)
+        pressOverlay.layer.cornerRadius = Self.cornerRadius
+        pressOverlay.backgroundColor = palette.pressedOverlay
+        pressOverlay.isHidden = true
+        face.addSubview(pressOverlay)
 
         label.text = spec.label
         label.textAlignment = .center
@@ -78,8 +79,15 @@ final class KeyCapView: UIView {
                 guard let t = action.displayText else { continue }
                 let l = UILabel()
                 l.text = t
-                l.font = .systemFont(ofSize: 12, weight: .regular)
+                l.font = .systemFont(ofSize: 12, weight: .semibold)
                 l.textAlignment = .center
+                l.adjustsFontSizeToFitWidth = true
+                l.minimumScaleFactor = 0.6
+                // 밝은 파랑 위에서도 노란 힌트가 보이도록 얇은 그림자
+                l.layer.shadowColor = UIColor.black.cgColor
+                l.layer.shadowOpacity = 0.45
+                l.layer.shadowRadius = 1
+                l.layer.shadowOffset = .zero
                 face.addSubview(l)
                 hints[dir] = l
             }
@@ -91,7 +99,9 @@ final class KeyCapView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        face.frame = bounds.insetBy(dx: Self.line, dy: Self.line)
+        face.frame = bounds.insetBy(dx: Self.gapX, dy: Self.gapY)
+        face.layer.shadowPath = UIBezierPath(roundedRect: face.bounds, cornerRadius: Self.cornerRadius).cgPath
+        pressOverlay.frame = face.bounds
         let w = face.bounds.width, h = face.bounds.height
         let sideHintW = min(22, w * 0.28)
         let hasSideHints = hints[.left] != nil || hints[.right] != nil
@@ -108,22 +118,16 @@ final class KeyCapView: UIView {
     }
 
     private func applyColors() {
-        var bg: UIColor
-        var fg = palette.text
-        switch spec.style {
-        case .letter, .space:
-            bg = isPressed ? palette.letterPressed : palette.letterKey
-        case .special:
-            bg = (spec.highlighted || isPressed) ? palette.letterKey : palette.specialKey
-        case .blank:
-            bg = palette.blankKey
-        case .returnKey:
-            bg = isPressed ? palette.accent.withAlphaComponent(0.7) : palette.accent
-            fg = .white
+        let isRed: Bool
+        switch spec.tint {
+        case .consonant: isRed = true
+        case .vowel: isRed = false
+        case .none: isRed = false
         }
-        face.backgroundColor = bg
-        label.textColor = fg
-        icon.tintColor = fg
+        face.backgroundColor = isRed ? palette.consonantKey : palette.vowelKey
+        pressOverlay.isHidden = !(isPressed || spec.highlighted)
+        label.textColor = palette.text
+        icon.tintColor = palette.text
         hints.values.forEach { $0.textColor = palette.hint }
     }
 }
@@ -151,10 +155,8 @@ final class CalloutView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func apply(_ p: Palette) {
-        backgroundColor = p.letterKey
-        label.textColor = p.text
-        layer.borderWidth = 0.5
-        layer.borderColor = p.separator.cgColor
+        backgroundColor = p.calloutBg
+        label.textColor = p.calloutText
     }
 
     override func layoutSubviews() {
@@ -175,7 +177,7 @@ final class KeyboardView: UIView {
     weak var delegate: KeyboardViewDelegate?
 
     private var caps: [[KeyCapView]] = []
-    private var palette = Palette.light
+    private var palette = Palette.standard
     private let callout = CalloutView()
     private weak var calloutOwner: KeyCapView?
 
@@ -217,7 +219,7 @@ final class KeyboardView: UIView {
 
     func configure(rows: [[KeySpec]], palette: Palette) {
         self.palette = palette
-        backgroundColor = palette.separator
+        backgroundColor = .clear
         caps.joined().forEach { $0.removeFromSuperview() }
         caps = rows.map { row in
             row.map { spec in
