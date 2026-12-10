@@ -34,8 +34,8 @@ final class KeyCapView: UIView {
     private let icon = UIImageView()
     private var hints: [Dir: UILabel] = [:]
     /// 키 사이 간격의 절반 (가로, 세로)
-    static let gapX: CGFloat = 3
-    static let gapY: CGFloat = 4
+    static let gapX: CGFloat = 2
+    static let gapY: CGFloat = 2.5
     static let cornerRadius: CGFloat = 12
     private let pressOverlay = UIView()
 
@@ -217,10 +217,10 @@ final class KeyboardView: UIView {
     }
     private let haptic = UIImpactFeedbackGenerator(style: .light)
     /// 햅틱 세기 (0~1)
-    var hapticIntensity: CGFloat = 0.6
+    var hapticIntensity: CGFloat = 0.8
 
     /// 키보드 좌우 여백 (왼쪽 35×1.2, 오른쪽 35×1.1)
-    var leftInset: CGFloat = 42
+    var leftInset: CGFloat = 46
     var rightInset: CGFloat = 38.5
     /// 키보드 아래 여백
     var bottomInset: CGFloat = 14
