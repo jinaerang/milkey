@@ -84,10 +84,9 @@ final class KeyCapView: UIView {
                 l.adjustsFontSizeToFitWidth = true
                 l.minimumScaleFactor = 0.6
                 // 밝은 파랑 위에서도 노란 힌트가 보이도록 얇은 그림자
-                l.layer.shadowColor = UIColor.black.cgColor
-                l.layer.shadowOpacity = 0.45
-                l.layer.shadowRadius = 1
-                l.layer.shadowOffset = .zero
+                // (레이어 그림자는 그릴 때마다 비용이 커서 글자 그림자로 대체)
+                l.shadowColor = UIColor(white: 0, alpha: 0.4)
+                l.shadowOffset = CGSize(width: 0, height: 0.5)
                 face.addSubview(l)
                 hints[dir] = l
             }
@@ -208,7 +207,9 @@ final class KeyboardView: UIView {
     private let haptic = UIImpactFeedbackGenerator(style: .light)
 
     /// 키보드 좌우 여백
-    var sideInset: CGFloat = 14
+    var sideInset: CGFloat = 35
+    /// 키보드 아래 여백
+    var bottomInset: CGFloat = 14
 
     /// 이 거리(pt) 이상 밀면 밀기로 인식
     var swipeThreshold: CGFloat = 18
@@ -243,7 +244,7 @@ final class KeyboardView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard !caps.isEmpty else { return }
-        let rowH = bounds.height / CGFloat(caps.count)
+        let rowH = (bounds.height - bottomInset) / CGFloat(caps.count)
         for (r, row) in caps.enumerated() {
             let units = row.reduce(0) { $0 + $1.spec.width }
             let unitW = (bounds.width - sideInset * 2) / max(units, 1)

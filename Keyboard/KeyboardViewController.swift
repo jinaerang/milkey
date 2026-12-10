@@ -43,6 +43,18 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         reload(force: true)
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // iOS는 화면 가장자리(좌우·아래) 터치를 시스템 제스처 확인 때문에 늦게 넘겨준다.
+        // 키보드 창과 상위 뷰들의 제스처 지연을 꺼서 키 반응을 즉시로 만든다.
+        view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
+        var v: UIView? = view
+        while let cur = v {
+            cur.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
+            v = cur.superview
+        }
+    }
+
     override func viewWillLayoutSubviews() {
         heightConstraint?.constant = keyboardHeight()
         super.viewWillLayoutSubviews()
@@ -61,7 +73,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private func keyboardHeight() -> CGFloat {
         // 5줄. 세로 줄당 47pt, 가로 줄당 37pt
         let landscape = traitCollection.verticalSizeClass == .compact
-        return landscape ? 5 * 37 : 5 * 47
+        // + 아래 여백 14pt (KeyboardView.bottomInset)
+        return (landscape ? 5 * 37 : 5 * 47) + 14
     }
 
     private func reload(force: Bool) {
