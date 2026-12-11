@@ -137,7 +137,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             keyboardView.leftInset = 0
             keyboardView.rightInset = 0
         } else {
-            keyboardView.leftInset = 55
+            // 한글 자판은 왼쪽 여백을 15% 더 (55 → 63.25)
+            keyboardView.leftInset = mode == .hangul ? 63.25 : 55
             keyboardView.rightInset = 38.5
         }
         let landscape = traitCollection.verticalSizeClass == .compact
