@@ -1,14 +1,19 @@
 import UIKit
 import ImageIO
-import UniformTypeIdentifiers
 
-/// 키보드 배경 사진 (앱과 키보드가 '앱 그룹' 폴더를 같이 쓴다)
-/// 앱에서 고른 사진은 키보드 크기로 줄인 사본만 저장하고, 키보드는 그중 하나를 무작위로 띄운다.
+/// 키보드 배경 사진. 앱에서 고른 사진을 키보드 크기로 줄인 사본만 저장하고,
+/// 키보드는 열릴 때마다 그중 하나를 무작위로 띄운다.
+///
+/// 저장소: 앱 그룹 폴더가 되면 그걸 쓰고, 안 되면(무료 계정 서명) 같은 서명 팀끼리
+/// 공유되는 '이름 붙은 대지(UIPasteboard)'에 저장한다. 키보드는 '전체 접근 허용'이 필요.
 enum Backgrounds {
     static let defaultGroup = "group.com.mykey.milkey"
+    static let imagesBoard = "com.mykey.milkey.backgrounds"
+    static let settingsBoard = "com.mykey.milkey.bgsettings"
+    static let jpegType = "public.jpeg"
+    static let settingsType = "com.mykey.milkey.settings"
 
-    /// 실제 앱 그룹 ID. 무료 계정 서명 시 Sideloadly가 ID를 바꿀 수 있어
-    /// 설치된 프로필(embedded.mobileprovision)에 적힌 값을 먼저 쓴다.
+    /// 실제 앱 그룹 ID (설치된 프로필에 적힌 값 우선)
     static let groupID: String = profileGroup() ?? defaultGroup
 
     private static func profileGroup() -> String? {
@@ -25,62 +30,129 @@ enum Backgrounds {
         return groups.first
     }
 
-    /// 사진 폴더. 앱 그룹이 안 되면 nil.
-    static var folder: URL? {
+    /// 앱 그룹 폴더. 안 되면 nil.
+    static let folder: URL? = {
         guard let c = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) else { return nil }
         let d = c.appendingPathComponent("Backgrounds", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
+    }()
+
+    /// 앱 화면에 보여줄 저장 방식
+    static var storageName: String { folder != nil ? "앱 그룹 폴더" : "공유 대지" }
+
+    // MARK: 설정
+
+    private static func settings() -> [String: Any] {
+        if folder != nil { return UserDefaults(suiteName: groupID)?.dictionary(forKey: "bg") ?? [:] }
+        guard let pb = UIPasteboard(name: UIPasteboard.Name(settingsBoard), create: false),
+              let d = pb.data(forPasteboardType: settingsType),
+              let dict = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any]
+        else { return [:] }
+        return dict
     }
 
-    static var defaults: UserDefaults? { UserDefaults(suiteName: groupID) }
+    private static func setSetting(_ key: String, _ value: Any) {
+        var s = settings()
+        s[key] = value
+        if folder != nil { UserDefaults(suiteName: groupID)?.set(s, forKey: "bg"); return }
+        guard let pb = UIPasteboard(name: UIPasteboard.Name(settingsBoard), create: true),
+              let d = try? PropertyListSerialization.data(fromPropertyList: s, format: .binary, options: 0) else { return }
+        pb.setData(d, forPasteboardType: settingsType)
+    }
 
     /// 배경 사진 쓰기
     static var enabled: Bool {
-        get { defaults?.object(forKey: "bgEnabled") as? Bool ?? true }
-        set { defaults?.set(newValue, forKey: "bgEnabled") }
+        get { settings()["enabled"] as? Bool ?? true }
+        set { setSetting("enabled", newValue) }
     }
     /// 사진 위에서 키 불투명도 (0.3~1)
     static var keyAlpha: Double {
-        get { defaults?.object(forKey: "bgKeyAlpha") as? Double ?? 0.8 }
-        set { defaults?.set(newValue, forKey: "bgKeyAlpha") }
+        get { settings()["keyAlpha"] as? Double ?? 0.8 }
+        set { setSetting("keyAlpha", newValue) }
     }
     /// 사진 어둡게 (0~0.6)
     static var dim: Double {
-        get { defaults?.object(forKey: "bgDim") as? Double ?? 0.15 }
-        set { defaults?.set(newValue, forKey: "bgDim") }
+        get { settings()["dim"] as? Double ?? 0.15 }
+        set { setSetting("dim", newValue) }
     }
 
-    static func list() -> [URL] {
+    // MARK: 사진
+
+    private static func files() -> [URL] {
         guard let d = folder,
-              let items = try? FileManager.default.contentsOfDirectory(at: d, includingPropertiesForKeys: [.creationDateKey])
+              let items = try? FileManager.default.contentsOfDirectory(at: d, includingPropertiesForKeys: nil)
         else { return [] }
         return items.filter { $0.pathExtension.lowercased() == "jpg" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    /// 원본 사진 데이터를 줄여서(긴 변 maxPixel) 저장. 원본은 메모리에 통째로 풀지 않는다.
+    private static var board: UIPasteboard? {
+        UIPasteboard(name: UIPasteboard.Name(imagesBoard), create: true)
+    }
+
+    private static func boardImages() -> [Data] {
+        guard let pb = board, pb.numberOfItems > 0 else { return [] }
+        return pb.data(forPasteboardType: jpegType, inItemSet: IndexSet(0..<pb.numberOfItems)) ?? []
+    }
+
+    /// 저장된 사진 전부 (앱 화면용)
+    static func all() -> [Data] {
+        if folder != nil { return files().compactMap { try? Data(contentsOf: $0) } }
+        return boardImages()
+    }
+
+    static var count: Int {
+        folder != nil ? files().count : (board?.numberOfItems ?? 0)
+    }
+
+    /// 원본 사진 데이터를 줄여서(긴 변 maxPixel) 저장
     @discardableResult
     static func save(_ data: Data, maxPixel: Int = 1400) -> Bool {
-        guard let d = folder, let img = downsample(data: data, maxPixel: maxPixel),
-              let jpg = UIImage(cgImage: img).jpegData(compressionQuality: 0.82) else { return false }
-        let stamp = String(format: "%.0f", Date().timeIntervalSince1970 * 1000)
-        let name = "\(stamp)-\(UUID().uuidString.prefix(6)).jpg"
-        return (try? jpg.write(to: d.appendingPathComponent(name), options: .atomic)) != nil
+        guard let img = downsample(data: data, maxPixel: maxPixel),
+              let jpg = UIImage(cgImage: img).jpegData(compressionQuality: 0.8) else { return false }
+        if let d = folder {
+            let stamp = String(format: "%.0f", Date().timeIntervalSince1970 * 1000)
+            let name = "\(stamp)-\(UUID().uuidString.prefix(6)).jpg"
+            return (try? jpg.write(to: d.appendingPathComponent(name), options: .atomic)) != nil
+        }
+        guard let pb = board else { return false }
+        let items: [[String: Any]] = (boardImages() + [jpg]).map { [jpegType: $0] }
+        pb.setItems(items, options: [:])
+        return true
     }
 
-    static func delete(_ url: URL) { try? FileManager.default.removeItem(at: url) }
+    static func delete(at index: Int) {
+        if folder != nil {
+            let f = files()
+            if f.indices.contains(index) { try? FileManager.default.removeItem(at: f[index]) }
+            return
+        }
+        guard let pb = board else { return }
+        var imgs = boardImages()
+        guard imgs.indices.contains(index) else { return }
+        imgs.remove(at: index)
+        pb.setItems(imgs.map { [jpegType: $0] as [String: Any] }, options: [:])
+    }
 
-    /// 저장된 사진 중 하나를 무작위로 (키보드용)
+    /// 저장된 사진 중 하나를 무작위로 (키보드용, 하나만 읽는다)
     static func randomImage(maxPixel: Int = 1400) -> UIImage? {
-        guard enabled, let url = list().randomElement(), let data = try? Data(contentsOf: url),
-              let img = downsample(data: data, maxPixel: maxPixel) else { return nil }
+        guard enabled else { return nil }
+        let data: Data?
+        if folder != nil {
+            data = files().randomElement().flatMap { try? Data(contentsOf: $0) }
+        } else {
+            guard let pb = UIPasteboard(name: UIPasteboard.Name(imagesBoard), create: false),
+                  pb.numberOfItems > 0 else { return nil }
+            let i = Int.random(in: 0..<pb.numberOfItems)
+            data = pb.data(forPasteboardType: jpegType, inItemSet: IndexSet(integer: i))?.first
+        }
+        guard let d = data, let img = downsample(data: d, maxPixel: maxPixel) else { return nil }
         return UIImage(cgImage: img)
     }
 
-    static func thumbnail(_ url: URL, maxPixel: Int = 300) -> UIImage? {
-        guard let data = try? Data(contentsOf: url), let img = downsample(data: data, maxPixel: maxPixel) else { return nil }
-        return UIImage(cgImage: img)
+    static func thumbnail(_ data: Data, maxPixel: Int = 300) -> UIImage? {
+        downsample(data: data, maxPixel: maxPixel).map { UIImage(cgImage: $0) }
     }
 
     private static func downsample(data: Data, maxPixel: Int) -> CGImage? {
