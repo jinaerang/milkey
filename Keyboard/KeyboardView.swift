@@ -64,7 +64,8 @@ final class KeyCapView: UIView {
         label.textAlignment = .center
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.5
-        label.font = .systemFont(ofSize: spec.fontSize ?? 22, weight: .regular)
+        // 전체 글자 크기 15% 축소
+        label.font = .systemFont(ofSize: (spec.fontSize ?? 22) * 0.85, weight: .regular)
         face.addSubview(label)
 
         if let name = spec.symbol {

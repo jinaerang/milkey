@@ -239,7 +239,7 @@ enum Layouts {
     static func c(_ tap: String, up: String? = nil, down: String? = nil,
                   left: String? = nil, right: String? = nil) -> KeySpec {
         KeySpec(tap, tap: act(tap), swipes: swipes(up: up, down: down, left: left, right: right),
-                width: consonantW, fontSize: 20, showPreview: false, tint: .consonant)
+                width: consonantW, fontSize: 20, showHints: false, showPreview: false, tint: .consonant)
     }
 
     /// 모음 키 (힌트 숨김)
