@@ -11,6 +11,8 @@ struct Palette {
     let hint: UIColor
     let calloutBg: UIColor
     let calloutText: UIColor
+    /// 배경 사진 위에서 키 불투명도 (1 = 불투명)
+    var keyAlpha: CGFloat = 1
 
     static let standard = Palette(
         consonantKey: UIColor(red: 0.91, green: 0.55, blue: 0.48, alpha: 1),
@@ -51,7 +53,8 @@ final class KeyCapView: UIView {
         isHidden = spec.isSpacer || spec.style == .blank
         face.layer.cornerRadius = Self.cornerRadius
         face.layer.shadowColor = palette.shadow.cgColor
-        face.layer.shadowOpacity = 1
+        // 키가 반투명이면 그림자가 비쳐 보여서 끈다
+        face.layer.shadowOpacity = palette.keyAlpha < 1 ? 0 : 1
         face.layer.shadowRadius = 0
         face.layer.shadowOffset = CGSize(width: 0, height: 1.5)
         addSubview(face)
@@ -127,7 +130,7 @@ final class KeyCapView: UIView {
         case .vowel: isRed = false
         case .none: isRed = false
         }
-        face.backgroundColor = isRed ? palette.consonantKey : palette.vowelKey
+        face.backgroundColor = (isRed ? palette.consonantKey : palette.vowelKey).withAlphaComponent(palette.keyAlpha)
         pressOverlay.isHidden = !(isPressed || spec.highlighted)
         label.textColor = palette.text
         icon.tintColor = palette.text

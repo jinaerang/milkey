@@ -28,6 +28,8 @@ struct ContentView: View {
                     }
                 }
 
+                BackgroundSection()
+
                 Section("입력해 보기") {
                     TextField("여기를 눌러 \(appName)로 입력해 보세요", text: $text, axis: .vertical)
                         .lineLimit(3...8)

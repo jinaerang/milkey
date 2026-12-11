@@ -41,6 +41,10 @@ jobs:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Milkey.app Payload/
           ls Payload/Milkey.app/PlugIns
+          # 앱 그룹 권한을 실행 파일에 넣어 둔다 (Sideloadly가 읽어서 무료 계정에 등록)
+          codesign -f -s - --entitlements Keyboard/MilkeyKeyboard.entitlements Payload/Milkey.app/PlugIns/MilkeyKeyboard.appex
+          codesign -f -s - --entitlements App/Milkey.entitlements Payload/Milkey.app
+          codesign -d --entitlements - Payload/Milkey.app/PlugIns/MilkeyKeyboard.appex
           /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/Milkey.app/Info.plist
           zip -qry Milkey.ipa Payload
 

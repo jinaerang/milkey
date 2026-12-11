@@ -3,6 +3,10 @@ import UIKit
 final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate {
 
     private let keyboardView = KeyboardView()
+    /// 배경 사진 (앱에서 고른 사진 중 무작위)
+    private let backgroundView = UIImageView()
+    private let dimView = UIView()
+    private var palette = Palette.standard
     private var heightConstraint: NSLayoutConstraint?
 
     private var composer = HangulComposer()
@@ -28,6 +32,22 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboardView.translatesAutoresizingMaskIntoConstraints = false
         keyboardView.delegate = self
         view.isMultipleTouchEnabled = true
+        backgroundView.contentMode = .scaleAspectFill
+        backgroundView.clipsToBounds = true
+        backgroundView.isUserInteractionEnabled = false
+        dimView.backgroundColor = .black
+        dimView.isUserInteractionEnabled = false
+        for v in [backgroundView, dimView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            v.isHidden = true
+            view.addSubview(v)
+            NSLayoutConstraint.activate([
+                v.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                v.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                v.topAnchor.constraint(equalTo: view.topAnchor),
+                v.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ])
+        }
         view.addSubview(keyboardView)
         NSLayoutConstraint.activate([
             keyboardView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -48,6 +68,32 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         keyboardView.hapticsEnabled = hasFullAccess
         reload(force: true)
         loadReplacements()
+        loadBackground()
+    }
+
+    // MARK: - 배경 사진
+
+    /// 키보드가 열릴 때마다 사진 하나를 무작위로. 사진 읽기는 백그라운드에서 해서 키보드 뜨는 속도에 영향 없게.
+    private func loadBackground() {
+        guard hasFullAccess else { applyBackground(nil); return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let img = Backgrounds.randomImage()
+            let alpha = CGFloat(Backgrounds.keyAlpha), dim = CGFloat(Backgrounds.dim)
+            DispatchQueue.main.async { self?.applyBackground(img, keyAlpha: alpha, dim: dim) }
+        }
+    }
+
+    private func applyBackground(_ img: UIImage?, keyAlpha: CGFloat = 1, dim: CGFloat = 0) {
+        backgroundView.image = img
+        backgroundView.isHidden = img == nil
+        dimView.isHidden = img == nil || dim <= 0
+        dimView.alpha = dim
+        var p = Palette.standard
+        p.keyAlpha = img == nil ? 1 : keyAlpha
+        if p.keyAlpha != palette.keyAlpha {
+            palette = p
+            reload(force: true)
+        }
     }
 
     // MARK: - 텍스트 대치
@@ -143,7 +189,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         }
         let landscape = traitCollection.verticalSizeClass == .compact
         keyboardView.maxContentWidth = landscape ? (mode == .english ? 640 : 480) : .greatestFiniteMagnitude
-        keyboardView.configure(rows: rows, palette: .standard)
+        keyboardView.configure(rows: rows, palette: palette)
         heightConstraint?.constant = keyboardHeight()
     }
 
