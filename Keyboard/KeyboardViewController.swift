@@ -66,6 +66,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         super.viewWillAppear(animated)
         resetComposition()
         keyboardView.hapticsEnabled = hasFullAccess
+        if hasFullAccess { keyboardView.resetHaptic() }
         reload(force: true)
         loadReplacements()
         loadBackground()
@@ -332,6 +333,16 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             resetComposition()
             textDocumentProxy.deleteBackward()
         }
+    }
+
+    func keyboardViewBackspaceWord() {
+        dropStaleComposition()
+        lastOwnEdit = CACurrentMediaTime()
+        lastDeleted = nil
+        deleteWord()
+        // 입력창 내용을 못 읽으면(앱에 따라) 한 글자라도 지운다
+        if lastDeleted == nil { textDocumentProxy.deleteBackward() }
+        lastDeleted = nil
     }
 
     func keyboardViewMoveCursor(_ offset: Int) {

@@ -177,6 +177,8 @@ final class CalloutView: UIView {
 protocol KeyboardViewDelegate: AnyObject {
     func keyboardView(_ view: KeyboardView, perform action: KeyAction)
     func keyboardViewBackspace()
+    /// ⌫ 길게 누를 때: 단어 하나씩 지우기
+    func keyboardViewBackspaceWord()
     func keyboardViewMoveCursor(_ offset: Int)
 }
 
@@ -223,9 +225,20 @@ final class KeyboardView: UIView {
 
     /// 키 누를 때 햅틱 ('전체 접근 허용'이 켜져 있어야 작동)
     var hapticsEnabled = false {
-        didSet { if hapticsEnabled { haptic.prepare() } }
+        didSet { if hapticsEnabled { resetHaptic() } }
     }
-    private let haptic = UIImpactFeedbackGenerator(style: .light)
+    private var haptic = UIImpactFeedbackGenerator(style: .light)
+    private var hapticBornAt = CACurrentMediaTime()
+    private var slowHaptics = 0
+
+    /// 햅틱 엔진을 새로 만든다. 오래 쓰면 햅틱이 끊기고 그 호출이 메인 스레드를 붙잡아
+    /// 키 입력까지 느려지는 경우가 있어, 키보드가 뜰 때·1분마다·느려졌을 때 새로 만든다.
+    func resetHaptic() {
+        haptic = UIImpactFeedbackGenerator(style: .light)
+        haptic.prepare()
+        hapticBornAt = CACurrentMediaTime()
+        slowHaptics = 0
+    }
     /// 햅틱 세기 (0~1)
     var hapticIntensity: CGFloat = 0.8
 
@@ -309,10 +322,8 @@ final class KeyboardView: UIView {
             touchStates[ObjectIdentifier(t)] = st
             order.append(st)
             cap.isPressed = true
-            if hapticsEnabled {
-                tick()
-                haptic.prepare()
-            }
+            if hapticsEnabled { tick() }
+            disableTouchDelays()
             if cap.spec.tap == .backspace { startRepeat() }
             if cap.spec.showPreview, cap.spec.previewText(for: nil) != nil { showCallout(for: cap, dir: nil) }
         }
@@ -460,11 +471,12 @@ final class KeyboardView: UIView {
         repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
             guard let self = self else { return }
             self.repeatFired = true
-            self.delegate?.keyboardViewBackspace()
+            self.delegate?.keyboardViewBackspaceWord()
             self.tick()
-            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.053, repeats: true) { [weak self] _ in
-                self?.delegate?.keyboardViewBackspace()
-                self?.tick() // 지워지는 글자마다 햅틱
+            // 길게 누르면 단어 단위로 지운다
+            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+                self?.delegate?.keyboardViewBackspaceWord()
+                self?.tick() // 지워지는 단어마다 햅틱
             }
         }
     }
@@ -472,8 +484,27 @@ final class KeyboardView: UIView {
     /// 햅틱 한 번
     private func tick() {
         guard hapticsEnabled else { return }
+        let t0 = CACurrentMediaTime()
+        if t0 - hapticBornAt > 60 { resetHaptic() }
         haptic.impactOccurred(intensity: hapticIntensity)
         haptic.prepare()
+        // 햅틱 호출이 20ms 넘게 걸리면 엔진이 막힌 것 → 두 번 연속이면 새로 만든다
+        if CACurrentMediaTime() - t0 > 0.02 {
+            slowHaptics += 1
+            if slowHaptics >= 2 { resetHaptic() }
+        } else {
+            slowHaptics = 0
+        }
+    }
+
+    /// 시스템이 나중에 붙인 제스처가 터치를 늦게 넘기지 않도록 계속 꺼 둔다
+    private func disableTouchDelays() {
+        var v: UIView? = self
+        while let cur = v {
+            cur.gestureRecognizers?.forEach { if $0.delaysTouchesBegan { $0.delaysTouchesBegan = false } }
+            v = cur.superview
+        }
+        window?.gestureRecognizers?.forEach { if $0.delaysTouchesBegan { $0.delaysTouchesBegan = false } }
     }
 
     private func stopRepeat() {
