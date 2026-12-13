@@ -36,8 +36,9 @@ final class KeyCapView: UIView {
     private let icon = UIImageView()
     private var hints: [Dir: UILabel] = [:]
     /// 키 사이 간격의 절반 (가로, 세로)
-    static let gapX: CGFloat = 2
-    static let gapY: CGFloat = 2.5
+    /// 키 사이 여백 없음 (빈틈을 눌러 안 먹히는 일이 없게)
+    static let gapX: CGFloat = 0
+    static let gapY: CGFloat = 0
     static let cornerRadius: CGFloat = 12
     private let pressOverlay = UIView()
 
@@ -199,6 +200,8 @@ final class KeyboardView: UIView {
         var cursorMoved = false
         /// 입력 순서 보장용 (누른 순서대로 입력)
         let beganAt: CFTimeInterval
+        /// 끝 알림 없이 사라진 터치를 정리하기 위해
+        weak var touch: UITouch?
         var done = false
         var result: KeyAction?
         var detached = false
@@ -214,7 +217,7 @@ final class KeyboardView: UIView {
     private var order: [TouchState] = []
     private var flushTimer: Timer?
     /// 먼저 누른 손가락을 이 시간(초)보다 오래 누르고 있으면 더 기다리지 않는다
-    var rollWait: CFTimeInterval = 0.3
+    var rollWait: CFTimeInterval = 0.12
     private var repeatTimer: Timer?
     private var repeatFired = false
 
@@ -297,10 +300,12 @@ final class KeyboardView: UIView {
     // MARK: 터치
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        purgeStaleTouches()
         for t in touches {
             let p = t.location(in: self)
             guard let cap = cap(at: p), cap.spec.style != .blank else { continue }
             let st = TouchState(cap: cap, start: p)
+            st.touch = t
             touchStates[ObjectIdentifier(t)] = st
             order.append(st)
             cap.isPressed = true
@@ -384,6 +389,21 @@ final class KeyboardView: UIView {
         }
         flush()
         if touchStates.isEmpty { hideCallout() }
+    }
+
+    /// iOS가 끝/취소 알림 없이 버린 터치가 남아 있으면 키가 눌린 채로 남고
+    /// 순서 대기열이 막혀 다음 입력이 늦어진다. 새 터치가 시작될 때 정리한다.
+    private func purgeStaleTouches() {
+        for (key, st) in touchStates {
+            let phase = st.touch?.phase
+            if phase == nil || phase == .ended || phase == .cancelled {
+                touchStates.removeValue(forKey: key)
+                st.cap.isPressed = false
+                if st.cap.spec.tap == .backspace { stopRepeat() }
+                finish(st, result: nil)
+            }
+        }
+        flush()
     }
 
     /// 터치 하나가 끝남. 순서 대기열에서 빠진(오래 누른) 터치면 바로 입력.
