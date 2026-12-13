@@ -471,12 +471,12 @@ final class KeyboardView: UIView {
         repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
             guard let self = self else { return }
             self.repeatFired = true
-            self.delegate?.keyboardViewBackspaceWord()
+            self.delegate?.keyboardViewBackspace()
             self.tick()
-            // 길게 누르면 단어 단위로 지운다
-            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-                self?.delegate?.keyboardViewBackspaceWord()
-                self?.tick() // 지워지는 단어마다 햅틱
+            // 길게 누르면 자모 하나씩 계속 지운다
+            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.053, repeats: true) { [weak self] _ in
+                self?.delegate?.keyboardViewBackspace()
+                self?.tick() // 지워지는 자모마다 햅틱
             }
         }
     }

@@ -115,4 +115,27 @@ struct HangulComposer {
     }
 
     mutating func reset() { tokens = [] }
+
+    /// 이미 입력된 글자를 다시 조합 상태로 불러온다 (⌫로 자모 하나씩 지우기용)
+    mutating func load(_ t: [String]) { tokens = t }
+
+    /// 완성된 한글 한 글자를 입력 자모 토큰으로 분해. 한글 음절이 아니면 nil.
+    /// 겹받침은 둘로 나눈다(닭 → ㄷ ㅏ ㄹ ㄱ). 이중모음은 한 번에 입력하는 키라 하나로 둔다.
+    static func decompose(_ ch: Character) -> [String]? {
+        guard let v = ch.unicodeScalars.first?.value, ch.unicodeScalars.count == 1,
+              v >= 0xAC00, v <= 0xD7A3 else { return nil }
+        let idx = Int(v - 0xAC00)
+        let cho = choList[idx / (21 * 28)]
+        let jung = jungList[(idx % (21 * 28)) / 28]
+        let jong = jongList[idx % 28]
+        var t = [cho, jung]
+        if !jong.isEmpty {
+            if let pair = jongCombo.first(where: { $0.value == jong })?.key {
+                t += pair.map { String($0) }
+            } else {
+                t.append(jong)
+            }
+        }
+        return t
+    }
 }

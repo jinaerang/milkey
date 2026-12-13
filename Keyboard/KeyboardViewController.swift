@@ -331,7 +331,19 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             if current.isEmpty { composer.reset() }
         } else {
             resetComposition()
-            textDocumentProxy.deleteBackward()
+            // 이미 완성된 한글이면 자모 하나만 지운다 (간 → 가 → ㄱ)
+            let proxy = textDocumentProxy
+            if let last = proxy.documentContextBeforeInput?.last,
+               let toks = HangulComposer.decompose(last) {
+                composer.load(toks)
+                let current = composer.backspace() ?? ""
+                proxy.deleteBackward()
+                if !current.isEmpty { proxy.insertText(current) }
+                displayed = current
+                if current.isEmpty { composer.reset() }
+            } else {
+                proxy.deleteBackward()
+            }
         }
     }
 
