@@ -250,6 +250,9 @@ final class KeyboardView: UIView {
     /// 키보드 아래 여백
     var bottomInset: CGFloat = 14
 
+    /// 키를 고를 때 터치 위치를 이만큼(pt) 위로 보정 (줄 높이 약 40pt)
+    var touchLift: CGFloat = 5
+
     /// 이 거리(pt) 이상 밀면 밀기로 인식
     var swipeThreshold: CGFloat = 18
     /// 스페이스를 이만큼 밀 때마다 커서 한 칸 이동
@@ -313,10 +316,12 @@ final class KeyboardView: UIView {
     // MARK: 터치
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        purgeStaleTouches()
+        purgeStaleTouches(event)
         for t in touches {
             let p = t.location(in: self)
-            guard let cap = cap(at: p), cap.spec.style != .blank else { continue }
+            // 엄지가 닿는 점은 노린 곳보다 조금 아래로 잡혀 한 줄 아래 키가 눌리곤 한다(ㅅ→ㅈ, ㅇ→ㅎ).
+            // 어느 키인지 고를 때만 위로 보정한다 (밀기 거리는 실제 위치 기준).
+            guard let cap = cap(at: CGPoint(x: p.x, y: p.y - touchLift)), cap.spec.style != .blank else { continue }
             let st = TouchState(cap: cap, start: p)
             st.touch = t
             touchStates[ObjectIdentifier(t)] = st
@@ -404,14 +409,28 @@ final class KeyboardView: UIView {
 
     /// iOS가 끝/취소 알림 없이 버린 터치가 남아 있으면 키가 눌린 채로 남고
     /// 순서 대기열이 막혀 다음 입력이 늦어진다. 새 터치가 시작될 때 정리한다.
-    private func purgeStaleTouches() {
+    ///
+    /// 주의: 빠르게 칠 때는 앞 손가락이 떼지는 것과 다음 손가락이 닿는 것이 한 이벤트로 온다.
+    /// UIKit은 이때 touchesBegan(새 손가락)을 touchesEnded(앞 손가락)보다 먼저 부르는데,
+    /// 앞 손가락의 phase는 이미 .ended다. 그런 터치는 곧 touchesEnded가 오므로 건드리지 않는다.
+    /// (예전엔 여기서 입력 없이 버려서 물→무, 닳→ㄷ 빠짐처럼 자모가 씹혔다.)
+    private func purgeStaleTouches(_ event: UIEvent?) {
+        let live = event?.allTouches ?? []
         for (key, st) in touchStates {
+            if let t = st.touch, live.contains(t) { continue }   // 이번 이벤트에서 끝 알림이 올 터치
             let phase = st.touch?.phase
             if phase == nil || phase == .ended || phase == .cancelled {
                 touchStates.removeValue(forKey: key)
                 st.cap.isPressed = false
+                var result: KeyAction? = nil
+                if phase != .cancelled {
+                    // 끝 알림을 못 받았어도 뗀 터치면 입력은 살린다
+                    result = st.cap.spec.action(for: st.dir, firstDir: st.firstDir, reversed: st.reversed)
+                    if st.cap.spec.tap == .backspace && repeatFired { result = nil }
+                    if st.cap.spec.tap == .space && st.cursorMoved { result = nil }
+                }
                 if st.cap.spec.tap == .backspace { stopRepeat() }
-                finish(st, result: nil)
+                finish(st, result: result)
             }
         }
         flush()
