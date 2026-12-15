@@ -207,6 +207,10 @@ final class KeyboardView: UIView {
         /// 진단용: 가장 멀리 움직인 거리, 손 뗀 시각
         var maxDist: CGFloat = 0
         var endedAt: CFTimeInterval = 0
+        /// 손가락이 닿은 뒤 키보드가 알림을 받기까지 걸린 시간(ms), 키 안에서 누른 위치(0~100%)
+        var deliverMs: Double = 0
+        var relX: CGFloat = 0
+        var relY: CGFloat = 0
         var done = false
         var result: KeyAction?
         var detached = false
@@ -259,7 +263,7 @@ final class KeyboardView: UIView {
     var touchLift: CGFloat = 5
 
     /// 이 거리(pt) 이상 밀면 밀기로 인식
-    var swipeThreshold: CGFloat = 18
+    var swipeThreshold: CGFloat = 20  // 18에서 올림: 탭이 18pt 흔들려 밀기로 읽힌 오타(이→우)
     /// 스페이스를 이만큼 밀 때마다 커서 한 칸 이동
     var cursorStep: CGFloat = 9
 
@@ -329,6 +333,11 @@ final class KeyboardView: UIView {
             guard let cap = cap(at: CGPoint(x: p.x, y: p.y - touchLift)), cap.spec.style != .blank else { continue }
             let st = TouchState(cap: cap, start: p)
             st.touch = t
+            st.deliverMs = Swift.max(0, (CACurrentMediaTime() - t.timestamp) * 1000)
+            Diag.sample("deliverMs", st.deliverMs)
+            let f = cap.frame
+            st.relX = f.width > 0 ? (p.x - f.minX) / f.width * 100 : 0
+            st.relY = f.height > 0 ? (p.y - f.minY) / f.height * 100 : 0
             touchStates[ObjectIdentifier(t)] = st
             order.append(st)
             cap.isPressed = true
@@ -408,6 +417,11 @@ final class KeyboardView: UIView {
                 if fired { result = nil } // 길게 눌러 이미 지웠음
             }
             if spec.tap == .space && st.cursorMoved { result = nil }
+            if result == nil {
+                Diag.count("noOutput")
+                Diag.line(String(format: "(입력 없음) %@ 이동%.0f%@", spec.tap == .space ? "␣" : (spec.tap == .backspace ? "⌫" : "키"),
+                                 st.maxDist, st.cursorMoved ? " 커서이동" : ""))
+            }
             finish(st, result: result)
         }
         flush()
@@ -451,7 +465,9 @@ final class KeyboardView: UIView {
         case nil: arrow = ""
         }
         var info = String(format: "%@%@ 이동%.0f 누름%.0f", kind, isSwipe ? arrow : "", st.maxDist, press - wait)
+        info += String(format: " 위치%.0f,%.0f", st.relX, st.relY)
         if wait >= 20 { info += String(format: " 대기%.0f", wait) }
+        if st.deliverMs >= 20 { info += String(format: " 전달%.0f", st.deliverMs) }
         if st.reversed { info += " 왕복" }
         Diag.line(info)
         delegate?.keyboardView(self, perform: a)

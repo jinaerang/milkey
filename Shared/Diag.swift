@@ -223,6 +223,8 @@ enum Diag {
         키보드 열림 \(n("opens"))회 · 키 입력 \(n("keys"))회 · 전체접근 꺼짐 \(n("noFullAccess"))회
         손 뗌→입력 대기(ms): \(stat("waitMs")) · 50ms 넘음 \(over("waitMs", 50))회
         누름→입력(ms): \(stat("pressMs"))
+        터치 전달 지연(ms): \(stat("deliverMs")) · 30ms 넘음 \(over("deliverMs", 30))회
+        입력 없이 끝난 터치: \(n("noOutput"))회
         메인 멈춤(100ms+): \(n("stall"))회 · \(stat("stallMs"))
         햅틱 호출(ms): \(stat("hapticMs")) · 20ms 넘음 \(over("hapticMs", 20))회 · 엔진 재생성 \(n("hapticReset"))회 · 햅틱 꺼진 채 입력 \(n("hapticOff"))회
         탭 손가락 이동(pt): \(hist("tapMove", [6, 12, 18]))
