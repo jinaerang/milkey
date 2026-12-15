@@ -233,6 +233,7 @@ final class KeyboardView: UIView {
     private var haptic = UIImpactFeedbackGenerator(style: .light)
     private var hapticBornAt = CACurrentMediaTime()
     private var slowHaptics = 0
+    private var keysSinceFlush = 0
 
     /// 햅틱 엔진을 새로 만든다. 오래 쓰면 햅틱이 끊기고 그 호출이 메인 스레드를 붙잡아
     /// 키 입력까지 느려지는 경우가 있어, 키보드가 뜰 때·1분마다·느려졌을 때 새로 만든다.
@@ -420,6 +421,8 @@ final class KeyboardView: UIView {
         let press = (now - st.beganAt) * 1000
         let spec = st.cap.spec
         Diag.count("keys")
+        keysSinceFlush += 1
+        if keysSinceFlush >= 20 { keysSinceFlush = 0; Diag.flush() }
         Diag.sample("waitMs", wait)
         Diag.sample("pressMs", press)
         if !hapticsEnabled { Diag.count("hapticOff") }

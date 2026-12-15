@@ -15,7 +15,6 @@ enum Diag {
     private static var lines: [String] = []
     private static var since: Double = Date().timeIntervalSince1970
     private static var dirty = false
-    private static let ioQueue = DispatchQueue(label: "milkey.diag.io")
 
     private static let timeFmt: DateFormatter = {
         let f = DateFormatter()
@@ -82,16 +81,31 @@ enum Diag {
         return r == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
     }
 
-    /// 바뀐 게 있으면 공유 대지에 저장 (쓰기는 백그라운드)
+    /// 바뀐 게 있으면 공유 대지에 저장 (UIPasteboard는 메인 스레드에서)
     static func flush() {
         guard dirty else { return }
         dirty = false
         let snap: [String: Any] = ["counters": counters, "samples": samples, "lines": lines, "since": since]
-        ioQueue.async {
-            guard let data = try? PropertyListSerialization.data(fromPropertyList: snap, format: .binary, options: 0),
-                  let pb = UIPasteboard(name: UIPasteboard.Name(boardName), create: true) else { return }
-            pb.setData(data, forPasteboardType: type)
-        }
+        guard let data = try? PropertyListSerialization.data(fromPropertyList: snap, format: .binary, options: 0)
+        else { return }
+        let pb = UIPasteboard(name: UIPasteboard.Name(boardName), create: true)
+        pb?.setData(data, forPasteboardType: type)
+        lastFlushOK = pb != nil
+    }
+
+    /// 마지막 저장 성공 여부 (키보드 쪽 확인용)
+    private(set) static var lastFlushOK = false
+
+    /// 앱이 켜질 때 대지를 미리 만들어 둔다 (키보드는 쓰기만)
+    static func prepareBoard() {
+        _ = UIPasteboard(name: UIPasteboard.Name(boardName), create: true)
+    }
+
+    /// 앱 화면용 상태 한 줄
+    static func boardStatus() -> String {
+        guard let pb = UIPasteboard(name: UIPasteboard.Name(boardName), create: false) else { return "대지 없음" }
+        let size = pb.data(forPasteboardType: type)?.count ?? 0
+        return "대지 있음 · 항목 \(pb.numberOfItems) · \(size)바이트 · 변경 \(pb.changeCount)"
     }
 
     // MARK: 메인 스레드 멈춤 감시
@@ -148,7 +162,7 @@ enum Diag {
     }
 
     static func report() -> String {
-        guard let d = read() else { return "기록 없음 (키보드를 좀 쓴 뒤 다시 열어 보세요)" }
+        guard let d = read() else { return "기록 없음 (키보드를 좀 쓴 뒤 다시 열어 보세요)\n" + boardStatus() }
         let c = d["counters"] as? [String: Double] ?? [:]
         let s = d["samples"] as? [String: [Double]] ?? [:]
         let ls = d["lines"] as? [String] ?? []

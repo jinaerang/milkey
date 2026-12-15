@@ -38,6 +38,7 @@ struct DiagSection: View {
     }
 
     private func load() {
+        Diag.prepareBoard()
         report = Diag.report()
         copied = false
     }
