@@ -264,7 +264,12 @@ final class KeyboardView: UIView {
     var touchLift: CGFloat = 8
 
     /// 이 거리(pt) 이상 밀면 밀기로 인식
-    var swipeThreshold: CGFloat = 20  // 18에서 올림: 탭이 18pt 흔들려 밀기로 읽힌 오타(이→우)
+    var swipeThreshold: CGFloat = 17  // 앱에서 조절. ←→↑는 이보다 2pt 짧게, ↓는 downExtra만큼 길게
+    /// ↓ 밀기에 더 요구하는 거리
+    var downExtra: CGFloat = 6
+    /// 키를 고를 때 오른쪽으로 보정(pt): 오른쪽 자음 줄(ㄴㅁㅇㅎ)을 키 왼쪽 끝(4~25%)으로 눌러
+    /// 왼쪽 키(ㅅ·ㅈ)가 눌리는 오타(이→시, 닳→달ㅈ)
+    var touchShiftX: CGFloat = 6
     /// 스페이스를 이만큼 밀 때마다 커서 한 칸 이동
     var cursorStep: CGFloat = 9
 
@@ -335,7 +340,7 @@ final class KeyboardView: UIView {
             // 윗줄 ·· 키로 올라가 띄어쓰기가 빠졌다(진단: ·· 키 위치 112%).
             let raw = cap(at: p)
             let inBottomRow = raw.map { r in caps.last?.contains { $0 === r } ?? false } ?? false
-            guard let cap = inBottomRow ? raw : cap(at: CGPoint(x: p.x, y: p.y - touchLift)),
+            guard let cap = inBottomRow ? raw : cap(at: CGPoint(x: p.x + touchShiftX, y: p.y - touchLift)),
                   cap.spec.style != .blank else { continue }
             let st = TouchState(cap: cap, start: p)
             st.touch = t
@@ -380,14 +385,13 @@ final class KeyboardView: UIView {
         }
 
         guard !st.cap.spec.swipes.isEmpty else { return }
+        // 방향별 인식 거리: 손을 뗄 때 엄지가 아래로 끌려 탭이 ↓로 읽히는 오타(이→우, 리→루)와
+        // 짧게 민 ←·↑가 탭으로 읽히는 오타(전→진, 괴→긔)가 함께 있어서 ↓만 더 길게 요구한다.
         var newDir: Dir? = nil
-        if hypot(dx, dy) >= swipeThreshold {
-            if abs(dx) > abs(dy) {
-                newDir = dx > 0 ? .right : .left
-            } else {
-                newDir = dy > 0 ? .down : .up
-            }
-        }
+        let d = hypot(dx, dy)
+        let cand: Dir = abs(dx) > abs(dy) ? (dx > 0 ? .right : .left) : (dy > 0 ? .down : .up)
+        let need = cand == .down ? swipeThreshold + downExtra : swipeThreshold - 2
+        if d >= need { newDir = cand }
         // 왕복 밀기: 처음 방향으로 간 뒤 반대로 swipeThreshold 이상 되돌아오면 reversed
         if st.firstDir == nil, let d = newDir { st.firstDir = d }
         if let f = st.firstDir {
@@ -430,6 +434,9 @@ final class KeyboardView: UIView {
                 if fired { result = nil } // 길게 눌러 이미 지웠음
             }
             if spec.tap == .space && st.cursorMoved { result = nil }
+            // ·· 키의 왼쪽 아래 귀퉁이는 스페이스를 노린 손가락이 닿는 곳이다
+            // (진단: 획추가 탭 3번 모두 위치 x<15%, y>80% 이고 그 자리에 띄어쓰기가 빠짐, 나→냐)
+            if spec.tap == .addStroke, st.dir == nil, st.relX < 22, st.relY > 65 { result = .space }
             if result == nil {
                 Diag.count("noOutput")
                 Diag.line(String(format: "(입력 없음) %@ 이동%.0f%@", spec.tap == .space ? "␣" : (spec.tap == .backspace ? "⌫" : "키"),
