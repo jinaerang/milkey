@@ -62,8 +62,20 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
         reload(force: true)
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        Diag.stop()
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        Diag.start()
+        Diag.count("opens")
+        if !hasFullAccess { Diag.count("noFullAccess") }
+        let mem = Diag.memoryMB()
+        Diag.max("memMax", mem)
+        Diag.set("memLast", mem)
+        Diag.line(String(format: "키보드 열림 · 메모리 %.1fMB · 전체접근 %@", mem, hasFullAccess ? "켬" : "끔"))
         resetComposition()
         keyboardView.hapticsEnabled = hasFullAccess
         if hasFullAccess { keyboardView.resetHaptic() }
@@ -162,7 +174,12 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     /// 사용자가 커서를 옮기거나 앱이 글자를 바꾸면 조합을 끊는다.
     /// 키보드 자신의 입력 직후(0.5초 이내)에 오는 알림은 무시한다.
     private func externalChange() {
-        if CACurrentMediaTime() - lastOwnEdit > 0.5 { resetComposition() }
+        guard CACurrentMediaTime() - lastOwnEdit > 0.5 else { return }
+        if !displayed.isEmpty {
+            Diag.count("resetExternal")
+            Diag.line("조합 끊김(외부 변경)")
+        }
+        resetComposition()
     }
 
     private func keyboardHeight() -> CGFloat {
@@ -215,7 +232,11 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private func dropStaleComposition() {
         guard !displayed.isEmpty, CACurrentMediaTime() - lastOwnEdit > 0.5 else { return }
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
-        if !before.hasSuffix(displayed) { resetComposition() }
+        if !before.hasSuffix(displayed) {
+            Diag.count("resetStale")
+            Diag.line("조합 끊김(입력창에 조합 글자 없음)")
+            resetComposition()
+        }
     }
 
     private func resetComposition() {

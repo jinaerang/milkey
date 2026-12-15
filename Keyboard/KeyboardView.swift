@@ -204,6 +204,9 @@ final class KeyboardView: UIView {
         let beganAt: CFTimeInterval
         /// 끝 알림 없이 사라진 터치를 정리하기 위해
         weak var touch: UITouch?
+        /// 진단용: 가장 멀리 움직인 거리, 손 뗀 시각
+        var maxDist: CGFloat = 0
+        var endedAt: CFTimeInterval = 0
         var done = false
         var result: KeyAction?
         var detached = false
@@ -238,6 +241,7 @@ final class KeyboardView: UIView {
         haptic.prepare()
         hapticBornAt = CACurrentMediaTime()
         slowHaptics = 0
+        Diag.count("hapticReset")
     }
     /// 햅틱 세기 (0~1)
     var hapticIntensity: CGFloat = 0.8
@@ -340,6 +344,7 @@ final class KeyboardView: UIView {
             let p = t.location(in: self)
             let dx = p.x - st.start.x
             let dy = p.y - st.start.y
+            st.maxDist = Swift.max(st.maxDist, hypot(dx, dy))
 
             // 스페이스 좌우 밀기 = 커서 이동
             if st.cap.spec.tap == .space {
@@ -392,6 +397,7 @@ final class KeyboardView: UIView {
         for t in touches {
             guard let st = touchStates.removeValue(forKey: ObjectIdentifier(t)) else { continue }
             st.cap.isPressed = false
+            st.endedAt = CACurrentMediaTime()
             if calloutOwner === st.cap { hideCallout() }
             let spec = st.cap.spec
             var result: KeyAction? = spec.action(for: st.dir, firstDir: st.firstDir, reversed: st.reversed)
@@ -405,6 +411,47 @@ final class KeyboardView: UIView {
         }
         flush()
         if touchStates.isEmpty { hideCallout() }
+    }
+
+    /// 입력을 내보내고 진단 기록을 남긴다
+    private func emit(_ st: TouchState, _ a: KeyAction) {
+        let now = CACurrentMediaTime()
+        let wait = st.endedAt > 0 ? (now - st.endedAt) * 1000 : 0
+        let press = (now - st.beganAt) * 1000
+        let spec = st.cap.spec
+        Diag.count("keys")
+        Diag.sample("waitMs", wait)
+        Diag.sample("pressMs", press)
+        if !hapticsEnabled { Diag.count("hapticOff") }
+        let isSwipe = st.dir != nil
+        if !spec.swipes.isEmpty {
+            Diag.sample(isSwipe ? "swipeDist" : "tapMove", Double(st.maxDist))
+        }
+        let kind: String
+        switch spec.tap {
+        case .backspace: kind = "⌫"
+        case .space: kind = "␣"
+        case .ret: kind = "⏎"
+        default:
+            switch spec.tint {
+            case .consonant: kind = spec.style == .special ? "기능" : "자음"
+            case .vowel: kind = "모음"
+            case .none: kind = "키"
+            }
+        }
+        let arrow: String
+        switch st.firstDir {
+        case .up?: arrow = "↑"
+        case .down?: arrow = "↓"
+        case .left?: arrow = "←"
+        case .right?: arrow = "→"
+        case nil: arrow = ""
+        }
+        var info = String(format: "%@%@ 이동%.0f 누름%.0f", kind, isSwipe ? arrow : "", st.maxDist, press - wait)
+        if wait >= 20 { info += String(format: " 대기%.0f", wait) }
+        if st.reversed { info += " 왕복" }
+        Diag.line(info)
+        delegate?.keyboardView(self, perform: a)
     }
 
     /// iOS가 끝/취소 알림 없이 버린 터치가 남아 있으면 키가 눌린 채로 남고
@@ -421,6 +468,8 @@ final class KeyboardView: UIView {
             let phase = st.touch?.phase
             if phase == nil || phase == .ended || phase == .cancelled {
                 touchStates.removeValue(forKey: key)
+                Diag.count("purged")
+                Diag.line("⚠️ 사라진 터치 정리")
                 st.cap.isPressed = false
                 var result: KeyAction? = nil
                 if phase != .cancelled {
@@ -439,7 +488,7 @@ final class KeyboardView: UIView {
     /// 터치 하나가 끝남. 순서 대기열에서 빠진(오래 누른) 터치면 바로 입력.
     private func finish(_ st: TouchState, result: KeyAction?) {
         if st.detached {
-            if let a = result { delegate?.keyboardView(self, perform: a) }
+            if let a = result { emit(st, a) }
         } else {
             st.done = true
             st.result = result
@@ -454,7 +503,7 @@ final class KeyboardView: UIView {
         while let head = order.first {
             if head.done {
                 order.removeFirst()
-                if let a = head.result { delegate?.keyboardView(self, perform: a) }
+                if let a = head.result { emit(head, a) }
                 continue
             }
             if now - head.beganAt >= rollWait {
@@ -475,6 +524,8 @@ final class KeyboardView: UIView {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
             guard let st = touchStates.removeValue(forKey: ObjectIdentifier(t)) else { continue }
+            Diag.count("cancelled")
+            Diag.line("⚠️ 터치 취소")
             st.cap.isPressed = false
             if st.cap.spec.tap == .backspace { stopRepeat() }
             finish(st, result: nil)
@@ -508,6 +559,9 @@ final class KeyboardView: UIView {
         haptic.impactOccurred(intensity: hapticIntensity)
         haptic.prepare()
         // 햅틱 호출이 20ms 넘게 걸리면 엔진이 막힌 것 → 두 번 연속이면 새로 만든다
+        let hapticMs = (CACurrentMediaTime() - t0) * 1000
+        Diag.sample("hapticMs", hapticMs)
+        if hapticMs > 20 { Diag.line(String(format: "⚠️ 햅틱 %.0fms", hapticMs)) }
         if CACurrentMediaTime() - t0 > 0.02 {
             slowHaptics += 1
             if slowHaptics >= 2 { resetHaptic() }
