@@ -267,6 +267,8 @@ final class KeyboardView: UIView {
     var swipeThreshold: CGFloat = 17  // 앱에서 조절. ←→↑는 이보다 2pt 짧게, ↓는 downExtra만큼 길게
     /// ↓ 밀기에 더 요구하는 거리
     var downExtra: CGFloat = 6
+    /// 세로 밀기로 보려면 세로 움직임이 가로의 몇 배여야 하는지
+    var verticalBias: CGFloat = 1.3
     /// 키를 고를 때 오른쪽으로 보정(pt): 오른쪽 자음 줄(ㄴㅁㅇㅎ)을 키 왼쪽 끝(4~25%)으로 눌러
     /// 왼쪽 키(ㅅ·ㅈ)가 눌리는 오타(이→시, 닳→달ㅈ)
     var touchShiftX: CGFloat = 6
@@ -389,7 +391,9 @@ final class KeyboardView: UIView {
         // 짧게 민 ←·↑가 탭으로 읽히는 오타(전→진, 괴→긔)가 함께 있어서 ↓만 더 길게 요구한다.
         var newDir: Dir? = nil
         let d = hypot(dx, dy)
-        let cand: Dir = abs(dx) > abs(dy) ? (dx > 0 ? .right : .left) : (dy > 0 ? .down : .up)
+        // 대각선은 가로로 본다: 방향 오타가 전부 가로로 민 게 세로로 읽힌 것이었다
+        // (대→돼 →가↑, 나→누 →가↓, 세→쉐 ←가↓, 천→쩐 ←→가↑). 세로는 가로의 verticalBias배 넘어야 인정.
+        let cand: Dir = abs(dy) > abs(dx) * verticalBias ? (dy > 0 ? .down : .up) : (dx > 0 ? .right : .left)
         let need = cand == .down ? swipeThreshold + downExtra : swipeThreshold - 2
         if d >= need { newDir = cand }
         // 왕복 밀기: 처음 방향으로 간 뒤 반대로 swipeThreshold 이상 되돌아오면 reversed
