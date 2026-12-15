@@ -260,7 +260,8 @@ final class KeyboardView: UIView {
     var bottomInset: CGFloat = 14
 
     /// 키를 고를 때 터치 위치를 이만큼(pt) 위로 보정 (줄 높이 약 40pt)
-    var touchLift: CGFloat = 5
+    /// 5pt에서 8pt로: 진단상 5pt 보정 중에도 키 아래쪽(70~100%)을 눌러 아랫줄 키가 눌린 오타가 있었다
+    var touchLift: CGFloat = 8
 
     /// 이 거리(pt) 이상 밀면 밀기로 인식
     var swipeThreshold: CGFloat = 20  // 18에서 올림: 탭이 18pt 흔들려 밀기로 읽힌 오타(이→우)
@@ -296,7 +297,6 @@ final class KeyboardView: UIView {
         super.layoutSubviews()
         guard !caps.isEmpty else { return }
         let rowH = (bounds.height - bottomInset) / CGFloat(caps.count)
-        lastRowH = rowH
         for (r, row) in caps.enumerated() {
             let units = row.reduce(0) { $0 + $1.spec.width }
             // 가로 모드처럼 화면이 넓으면 키 영역 폭을 제한하고 가운데 정렬
@@ -314,14 +314,7 @@ final class KeyboardView: UIView {
 
     // MARK: 히트 테스트
 
-    /// 줄 높이 (누른 위치 보정용)
-    private var lastRowH: CGFloat = 40
-    /// 손가락은 보는 곳보다 아래에 닿는 경향이 있어(진단: 키의 아래쪽을 누르다 아랫줄 키가 눌림)
-    /// 키를 고를 때 누른 점을 줄 높이의 이 비율만큼 위로 올려서 판단한다
-    var touchLift: CGFloat = 0.12
-
     private func cap(at p: CGPoint) -> KeyCapView? {
-        let p = CGPoint(x: p.x, y: p.y - lastRowH * touchLift)
         // 가운데 빈 칸과 여백을 눌러도 가장 가까운 키로 입력 (빈 칸에서 씹히지 않도록)
         let all = caps.joined().filter { !$0.spec.isSpacer && $0.spec.style != .blank }
         if let c = all.first(where: { $0.frame.contains(p) }) { return c }
