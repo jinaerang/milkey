@@ -1,8 +1,8 @@
 import UIKit
 
 /// 진단 기록. 키보드가 키 입력 지연·밀기 거리·햅틱 시간·메인 스레드 멈춤·조합 끊김을 모아
-/// 공유 대지에 저장하고, 앱이 읽어서 요약을 보여준다. 입력한 글자는 저장하지 않는다
-/// (키 종류만: 자음/모음/기능키).
+/// 키보드 자신의 저장소에 보관한다. 오타 분석을 위해 최근 400개 입력의 자모도 남긴다
+/// (이 아이폰 안에만, ㅋㅋㅋ 키 왕복 밀기로 지울 수 있음).
 enum Diag {
     static let boardName = "com.mykey.milkey.diag"
     static let type = "com.mykey.milkey.diag.plist"
