@@ -331,7 +331,12 @@ final class KeyboardView: UIView {
             let p = t.location(in: self)
             // 엄지가 닿는 점은 노린 곳보다 조금 아래로 잡혀 한 줄 아래 키가 눌리곤 한다(ㅅ→ㅈ, ㅇ→ㅎ).
             // 어느 키인지 고를 때만 위로 보정한다 (밀기 거리는 실제 위치 기준).
-            guard let cap = cap(at: CGPoint(x: p.x, y: p.y - touchLift)), cap.spec.style != .blank else { continue }
+            // 단, 맨 아랫줄(스페이스 줄)을 누른 건 보정하지 않는다: 스페이스 윗부분을 누른 게
+            // 윗줄 ·· 키로 올라가 띄어쓰기가 빠졌다(진단: ·· 키 위치 112%).
+            let raw = cap(at: p)
+            let inBottomRow = raw.map { r in caps.last?.contains { $0 === r } ?? false } ?? false
+            guard let cap = inBottomRow ? raw : cap(at: CGPoint(x: p.x, y: p.y - touchLift)),
+                  cap.spec.style != .blank else { continue }
             let st = TouchState(cap: cap, start: p)
             st.touch = t
             st.deliverMs = Swift.max(0, (CACurrentMediaTime() - t.timestamp) * 1000)
@@ -352,54 +357,58 @@ final class KeyboardView: UIView {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
             guard let st = touchStates[ObjectIdentifier(t)] else { continue }
-            let p = t.location(in: self)
-            let dx = p.x - st.start.x
-            let dy = p.y - st.start.y
-            st.maxDist = Swift.max(st.maxDist, hypot(dx, dy))
+            track(st, t.location(in: self))
+        }
+    }
 
-            // 스페이스 좌우 밀기 = 커서 이동
-            if st.cap.spec.tap == .space {
-                if !st.cursorMoved && abs(dx) < 15 { continue }
-                let steps = Int((p.x - st.lastX) / cursorStep)
-                if steps != 0 {
-                    delegate?.keyboardViewMoveCursor(steps)
-                    st.lastX += CGFloat(steps) * cursorStep
-                    st.cursorMoved = true
-                }
-                continue
-            }
+    /// 손가락 움직임 반영 (밀기 방향·거리, 스페이스 커서 이동)
+    private func track(_ st: TouchState, _ p: CGPoint) {
+        let dx = p.x - st.start.x
+        let dy = p.y - st.start.y
+        st.maxDist = Swift.max(st.maxDist, hypot(dx, dy))
 
-            guard !st.cap.spec.swipes.isEmpty else { continue }
-            var newDir: Dir? = nil
-            if hypot(dx, dy) >= swipeThreshold {
-                if abs(dx) > abs(dy) {
-                    newDir = dx > 0 ? .right : .left
-                } else {
-                    newDir = dy > 0 ? .down : .up
-                }
+        // 스페이스 좌우 밀기 = 커서 이동
+        if st.cap.spec.tap == .space {
+            if !st.cursorMoved && abs(dx) < 15 { return }
+            let steps = Int((p.x - st.lastX) / cursorStep)
+            if steps != 0 {
+                delegate?.keyboardViewMoveCursor(steps)
+                st.lastX += CGFloat(steps) * cursorStep
+                st.cursorMoved = true
             }
-            // 왕복 밀기: 처음 방향으로 간 뒤 반대로 swipeThreshold 이상 되돌아오면 reversed
-            if st.firstDir == nil, let d = newDir { st.firstDir = d }
-            if let f = st.firstDir {
-                let along: CGFloat
-                switch f {
-                case .left: along = -dx
-                case .right: along = dx
-                case .up: along = -dy
-                case .down: along = dy
-                }
-                st.peak = max(st.peak, along)
-                if st.peak - along >= swipeThreshold { st.reversed = true }
-            }
+            return
+        }
 
-            if newDir != st.dir {
-                st.dir = newDir
-                if st.cap.spec.tap == .backspace, newDir != nil, !repeatFired { stopRepeat() }
-                if st.cap.spec.showPreview, st.cap.spec.previewText(for: newDir) != nil {
-                    showCallout(for: st.cap, dir: newDir)
-                } else if calloutOwner === st.cap {
-                    hideCallout()
-                }
+        guard !st.cap.spec.swipes.isEmpty else { return }
+        var newDir: Dir? = nil
+        if hypot(dx, dy) >= swipeThreshold {
+            if abs(dx) > abs(dy) {
+                newDir = dx > 0 ? .right : .left
+            } else {
+                newDir = dy > 0 ? .down : .up
+            }
+        }
+        // 왕복 밀기: 처음 방향으로 간 뒤 반대로 swipeThreshold 이상 되돌아오면 reversed
+        if st.firstDir == nil, let d = newDir { st.firstDir = d }
+        if let f = st.firstDir {
+            let along: CGFloat
+            switch f {
+            case .left: along = -dx
+            case .right: along = dx
+            case .up: along = -dy
+            case .down: along = dy
+            }
+            st.peak = max(st.peak, along)
+            if st.peak - along >= swipeThreshold { st.reversed = true }
+        }
+
+        if newDir != st.dir {
+            st.dir = newDir
+            if st.cap.spec.tap == .backspace, newDir != nil, !repeatFired { stopRepeat() }
+            if st.cap.spec.showPreview, st.cap.spec.previewText(for: newDir) != nil {
+                showCallout(for: st.cap, dir: newDir)
+            } else if calloutOwner === st.cap {
+                hideCallout()
             }
         }
     }
@@ -407,6 +416,9 @@ final class KeyboardView: UIView {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
             guard let st = touchStates.removeValue(forKey: ObjectIdentifier(t)) else { continue }
+            // 빠르게 튕기면 움직임 알림 없이 바로 끝나서 밀기가 탭으로 읽혔다(진단: 이동0인데 ㅓ·ㅏ 자리에 ㅣ).
+            // 손 뗀 위치까지 반영한다. 스페이스는 커서가 움직이지 않게 제외.
+            if st.cap.spec.tap != .space { track(st, t.location(in: self)) }
             st.cap.isPressed = false
             st.endedAt = CACurrentMediaTime()
             if calloutOwner === st.cap { hideCallout() }
