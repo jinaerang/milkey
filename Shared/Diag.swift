@@ -226,7 +226,7 @@ enum Diag {
         터치 전달 지연(ms): \(stat("deliverMs")) · 30ms 넘음 \(over("deliverMs", 30))회
         입력 없이 끝난 터치: \(n("noOutput"))회
         메인 멈춤(100ms+): \(n("stall"))회 · \(stat("stallMs"))
-        햅틱 호출(ms): \(stat("hapticMs")) · 20ms 넘음 \(over("hapticMs", 20))회 · 엔진 재생성 \(n("hapticReset"))회 · 햅틱 꺼진 채 입력 \(n("hapticOff"))회
+        햅틱 호출(ms): \(stat("hapticMs")) · 20ms 넘음 \(over("hapticMs", 20))회 · 엔진 준비 \(n("hapticReset"))회 · 엔진 멈춤 \(n("hapticStopped"))회 · 시스템 리셋 \(n("hapticEngineReset"))회 · 시작 실패 \(n("hapticStartFail"))회 · 재생 실패 \(n("hapticPlayFail"))회 · 햅틱 꺼진 채 입력 \(n("hapticOff"))회
         탭 손가락 이동(pt): \(hist("tapMove", [6, 12, 18]))
         밀기 거리(pt): \(hist("swipeDist", [24, 30, 40]))
         조합 끊김: 외부변경 \(n("resetExternal"))회 · 전송감지 \(n("resetStale"))회

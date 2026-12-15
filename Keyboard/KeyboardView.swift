@@ -234,22 +234,14 @@ final class KeyboardView: UIView {
     var hapticsEnabled = false {
         didSet { if hapticsEnabled { resetHaptic() } }
     }
-    private var haptic = UIImpactFeedbackGenerator(style: .light)
-    private var hapticBornAt = CACurrentMediaTime()
-    private var slowHaptics = 0
+    private let haptic = Haptics()
     private var keysSinceFlush = 0
 
-    /// 햅틱 엔진을 새로 만든다. 오래 쓰면 햅틱이 끊기고 그 호출이 메인 스레드를 붙잡아
-    /// 키 입력까지 느려지는 경우가 있어, 키보드가 뜰 때·1분마다·느려졌을 때 새로 만든다.
+    /// 키보드가 뜰 때 햅틱 엔진을 켜 둔다. iOS가 엔진을 멈추면 Haptics가 이유를 기록하고 다음 키에서 다시 켠다.
     func resetHaptic() {
-        haptic = UIImpactFeedbackGenerator(style: .light)
         haptic.prepare()
-        hapticBornAt = CACurrentMediaTime()
-        slowHaptics = 0
         Diag.count("hapticReset")
     }
-    /// 햅틱 세기 (0~1)
-    var hapticIntensity: CGFloat = 0.8
 
     /// 키보드 좌우 여백 (왼쪽 35×1.2, 오른쪽 35×1.1)
     var leftInset: CGFloat = 55
@@ -600,19 +592,10 @@ final class KeyboardView: UIView {
     private func tick() {
         guard hapticsEnabled else { return }
         let t0 = CACurrentMediaTime()
-        if t0 - hapticBornAt > 60 { resetHaptic() }
-        haptic.impactOccurred(intensity: hapticIntensity)
-        haptic.prepare()
-        // 햅틱 호출이 20ms 넘게 걸리면 엔진이 막힌 것 → 두 번 연속이면 새로 만든다
+        haptic.tick()
         let hapticMs = (CACurrentMediaTime() - t0) * 1000
         Diag.sample("hapticMs", hapticMs)
         if hapticMs > 20 { Diag.line(String(format: "⚠️ 햅틱 %.0fms", hapticMs)) }
-        if CACurrentMediaTime() - t0 > 0.02 {
-            slowHaptics += 1
-            if slowHaptics >= 2 { resetHaptic() }
-        } else {
-            slowHaptics = 0
-        }
     }
 
     /// 시스템이 나중에 붙인 제스처가 터치를 늦게 넘기지 않도록 계속 꺼 둔다
