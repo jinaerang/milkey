@@ -296,6 +296,7 @@ final class KeyboardView: UIView {
         super.layoutSubviews()
         guard !caps.isEmpty else { return }
         let rowH = (bounds.height - bottomInset) / CGFloat(caps.count)
+        lastRowH = rowH
         for (r, row) in caps.enumerated() {
             let units = row.reduce(0) { $0 + $1.spec.width }
             // 가로 모드처럼 화면이 넓으면 키 영역 폭을 제한하고 가운데 정렬
@@ -313,7 +314,14 @@ final class KeyboardView: UIView {
 
     // MARK: 히트 테스트
 
+    /// 줄 높이 (누른 위치 보정용)
+    private var lastRowH: CGFloat = 40
+    /// 손가락은 보는 곳보다 아래에 닿는 경향이 있어(진단: 키의 아래쪽을 누르다 아랫줄 키가 눌림)
+    /// 키를 고를 때 누른 점을 줄 높이의 이 비율만큼 위로 올려서 판단한다
+    var touchLift: CGFloat = 0.12
+
     private func cap(at p: CGPoint) -> KeyCapView? {
+        let p = CGPoint(x: p.x, y: p.y - lastRowH * touchLift)
         // 가운데 빈 칸과 여백을 눌러도 가장 가까운 키로 입력 (빈 칸에서 씹히지 않도록)
         let all = caps.joined().filter { !$0.spec.isSpacer && $0.spec.style != .blank }
         if let c = all.first(where: { $0.frame.contains(p) }) { return c }
@@ -464,7 +472,9 @@ final class KeyboardView: UIView {
         case .right?: arrow = "→"
         case nil: arrow = ""
         }
-        var info = String(format: "%@%@ 이동%.0f 누름%.0f", kind, isSwipe ? arrow : "", st.maxDist, press - wait)
+        var info = String(format: "%@%@", kind, isSwipe ? arrow : "")
+        if let t = a.displayText { info += "(\(t))" }
+        info += String(format: " 이동%.0f 누름%.0f", st.maxDist, press - wait)
         info += String(format: " 위치%.0f,%.0f", st.relX, st.relY)
         if wait >= 20 { info += String(format: " 대기%.0f", wait) }
         if st.deliverMs >= 20 { info += String(format: " 전달%.0f", st.deliverMs) }

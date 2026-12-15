@@ -4,9 +4,17 @@ import SwiftUI
 struct DiagSection: View {
     @State private var report = ""
     @State private var copied = false
+    @State private var swipe = Backgrounds.swipeThreshold
 
     var body: some View {
         Section {
+            VStack(alignment: .leading) {
+                Text("밀기 인식 거리 \(Int(swipe))pt")
+                Slider(value: $swipe, in: 12...26, step: 1)
+                    .onChange(of: swipe) { Backgrounds.swipeThreshold = $0 }
+                Text("짧게 민 게 탭으로 들어가면 줄이고(예: 우→이), 탭이 밀기로 들어가면 늘리세요(예: 이→우). 키보드를 다시 열면 적용됩니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Text(summary)
                 .font(.system(size: 11, design: .monospaced))
                 .textSelection(.enabled)
@@ -27,7 +35,7 @@ struct DiagSection: View {
         } header: {
             Text("진단 기록")
         } footer: {
-            Text("키보드를 평소처럼 쓰다가 느리거나 오타·햅틱 끊김이 있으면 여기서 '전체 복사'해서 보내 주세요. 입력한 글자는 기록하지 않고 키 종류(자음/모음/기능키)와 시간만 남깁니다.")
+            Text("오타 분석을 위해 최근 입력 자모가 키보드 안에 기록됩니다(이 아이폰에만 보관). 보고서는 메모 앱에서 ㅋㅋㅋ 키를 위로 밀었다 되돌리면 입력되고, 아래로 밀었다 되돌리면 지워집니다.")
         }
         .onAppear(perform: load)
     }

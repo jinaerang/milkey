@@ -76,6 +76,11 @@ enum Backgrounds {
         get { settings()["dim"] as? Double ?? 0.15 }
         set { setSetting("dim", newValue) }
     }
+    /// 밀기로 인식하는 최소 거리(pt). 작을수록 짧게 밀어도 인식, 클수록 탭이 밀기로 잘못 읽히는 일이 줄어듦
+    static var swipeThreshold: Double {
+        get { settings()["swipe"] as? Double ?? 17 }
+        set { setSetting("swipe", newValue) }
+    }
 
     // MARK: 사진
 

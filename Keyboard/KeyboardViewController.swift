@@ -70,6 +70,7 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         Diag.start()
+        keyboardView.swipeThreshold = CGFloat(Backgrounds.swipeThreshold)
         Diag.count("opens")
         if !hasFullAccess { Diag.count("noFullAccess") }
         let mem = Diag.memoryMB()
