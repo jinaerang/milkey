@@ -27,7 +27,7 @@ enum Diag {
     private static func ensureLoaded() {
         guard !loaded else { return }
         loaded = true
-        if let d = read() {
+        if let d = readLocal() ?? read() {
             counters = d["counters"] as? [String: Double] ?? [:]
             samples = d["samples"] as? [String: [Double]] ?? [:]
             lines = d["lines"] as? [String] ?? []
@@ -81,13 +81,37 @@ enum Diag {
         return r == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
     }
 
-    /// 바뀐 게 있으면 공유 대지에 저장 (UIPasteboard는 메인 스레드에서)
+    private static func snapshot() -> [String: Any] {
+        ["counters": counters, "samples": samples, "lines": lines, "since": since]
+    }
+
+    /// 키보드 자신의 저장소(키보드 → 앱 대지 쓰기가 막혀 있어 여기에 보관)
+    private static func readLocal() -> [String: Any]? {
+        guard let d = UserDefaults.standard.data(forKey: "diag"), !d.isEmpty else { return nil }
+        return try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any]
+    }
+
+    /// 키보드에서: 지금까지의 진단 보고서
+    static func localReport() -> String {
+        ensureLoaded()
+        return report(snapshot())
+    }
+
+    /// 키보드에서: 기록 지우기
+    static func clearLocal() {
+        counters = [:]; samples = [:]; lines = []
+        since = Date().timeIntervalSince1970
+        loaded = true
+        UserDefaults.standard.removeObject(forKey: "diag")
+    }
+
+    /// 바뀐 게 있으면 저장 (UIPasteboard는 메인 스레드에서)
     static func flush() {
         guard dirty else { return }
         dirty = false
-        let snap: [String: Any] = ["counters": counters, "samples": samples, "lines": lines, "since": since]
-        guard let data = try? PropertyListSerialization.data(fromPropertyList: snap, format: .binary, options: 0)
+        guard let data = try? PropertyListSerialization.data(fromPropertyList: snapshot(), format: .binary, options: 0)
         else { return }
+        UserDefaults.standard.set(data, forKey: "diag")
         let pb = UIPasteboard(name: UIPasteboard.Name(boardName), create: true)
         pb?.setData(data, forPasteboardType: type)
         lastFlushOK = pb != nil
@@ -162,7 +186,13 @@ enum Diag {
     }
 
     static func report() -> String {
-        guard let d = read() else { return "기록 없음 (키보드를 좀 쓴 뒤 다시 열어 보세요)\n" + boardStatus() }
+        guard let d = read() else {
+            return "키보드 → 앱 전달이 막혀 있어 여기선 못 봅니다.\n메모 앱에서 슥슥 키보드의 ㅋㅋㅋ 키를 위로 밀었다가 되돌리면 보고서가 입력됩니다.\n(아래로 밀었다 되돌리면 기록 초기화)\n" + boardStatus()
+        }
+        return report(d)
+    }
+
+    static func report(_ d: [String: Any]) -> String {
         let c = d["counters"] as? [String: Double] ?? [:]
         let s = d["samples"] as? [String: [Double]] ?? [:]
         let ls = d["lines"] as? [String] ?? []

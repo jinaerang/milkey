@@ -336,6 +336,16 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
             }
             reload(force: false)
 
+        case .diagReport:
+            resetComposition()
+            Diag.flush()
+            proxy.insertText(Diag.localReport())
+
+        case .diagClear:
+            resetComposition()
+            Diag.clearLocal()
+            proxy.insertText("[슥슥 진단 기록을 지웠습니다]")
+
         case .none:
             break
         }

@@ -17,6 +17,8 @@ enum KeyAction: Equatable {
     case jamo(String)          // 한글 자모 (조합됨)
     case text(String)          // 그대로 입력되는 문자
     case backspace, deleteWord, undoDelete
+    /// 진단 보고서 입력 / 기록 지우기 (ㅋㅋㅋ 키 왕복 밀기)
+    case diagReport, diagClear
     case space, ret, shift, nextKeyboard, toggleLanguage, cycleMode, addStroke
     case none
 
@@ -198,8 +200,12 @@ enum Layouts {
         ]
         // 영어 자판에서는 ㅋㅋㅋ 대신 .com
         let phraseText = isEnglish ? ".com" : phrase
-        let phraseKey = KeySpec(phraseText, tap: .text(phraseText), width: unit * 1.35, style: .special,
-                                fontSize: 14, tint: .consonant)
+        var phraseKey = KeySpec(phraseText, tap: .text(phraseText),
+                                swipes: [.up: .text(phraseText), .down: .text(phraseText)],
+                                width: unit * 1.35, style: .special,
+                                fontSize: 14, showHints: false, tint: .consonant)
+        // 위로 밀었다 되돌리면 진단 보고서 입력, 아래로 밀었다 되돌리면 기록 지우기
+        phraseKey.returnSwipes = [.up: .diagReport, .down: .diagClear]
         let returnKey = KeySpec(symbol: "arrow.turn.down.left", tap: .ret, width: unit * 1.75,
                                 style: .returnKey)
         let used = bottom.reduce(0) { $0 + $1.width } + phraseKey.width + returnKey.width
