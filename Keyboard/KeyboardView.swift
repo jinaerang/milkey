@@ -249,7 +249,7 @@ final class KeyboardView: UIView {
     /// 키 영역 최대 폭 (가로 모드에서 키가 너무 넓어지지 않게)
     var maxContentWidth: CGFloat = .greatestFiniteMagnitude
     /// 키보드 아래 여백
-    var bottomInset: CGFloat = 14
+    var bottomInset: CGFloat = 14 { didSet { if bottomInset != oldValue { setNeedsLayout() } } }
 
     /// 키를 고를 때 터치 위치를 이만큼(pt) 위로 보정 (줄 높이 약 40pt)
     /// 5pt에서 8pt로: 진단상 5pt 보정 중에도 키 아래쪽(70~100%)을 눌러 아랫줄 키가 눌린 오타가 있었다
