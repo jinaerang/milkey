@@ -189,8 +189,8 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     private func keyboardHeight() -> CGFloat {
         // 5줄. 세로 줄당 47pt, 가로 줄당 37pt
         let landscape = traitCollection.verticalSizeClass == .compact
-        // + 아래 여백: 세로 28pt(4열 누를 때 손가락이 3열로 덜 올라가게 키를 위로 올림), 가로 14pt
-        let bottom: CGFloat = landscape ? 14 : 28
+        // + 아래 여백: 세로 42pt(4열 누를 때 손가락이 3열로 덜 올라가게 키를 위로 올림), 가로 14pt
+        let bottom: CGFloat = landscape ? 14 : 42
         keyboardView.bottomInset = bottom
         let rows: CGFloat = (landscape ? 5 * 31.5 : 5 * 40.5)
         // 영어 자판은 키 높이 30% 높게
