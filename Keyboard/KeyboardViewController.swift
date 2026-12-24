@@ -175,7 +175,10 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     /// 사용자가 커서를 옮기거나 앱이 글자를 바꾸면 조합을 끊는다.
     /// 키보드 자신의 입력 직후(0.5초 이내)에 오는 알림은 무시한다.
     private func externalChange() {
-        guard CACurrentMediaTime() - lastOwnEdit > 0.5 else { return }
+        guard CACurrentMediaTime() - lastOwnEdit > 0.5 else {
+            dropIfFieldEmptied()
+            return
+        }
         if !displayed.isEmpty {
             Diag.count("resetExternal")
             Diag.line("조합 끊김(외부 변경)")
@@ -231,15 +234,35 @@ final class KeyboardViewController: UIInputViewController, KeyboardViewDelegate 
     /// 키를 누르기 직전, 조합 중인 글자가 입력창에서 사라졌으면 조합을 끊는다.
     /// (카톡 등에서 전송하면 앱이 입력창을 비우는데, 알림이 안 오거나 0.5초 안에
     ///  와서 무시되면 다음 글자를 칠 때 이전 글자가 다시 써지던 문제.)
-    /// 방금 친 글자는 입력창 내용 갱신이 늦을 수 있어 0.5초 넘게 쉬었을 때만 확인한다.
+    /// 방금 친 글자는 입력창 내용 갱신이 늦을 수 있어, 0.5초 안에는 입력창이 통째로 비었는지만 본다.
     private func dropStaleComposition() {
-        guard !displayed.isEmpty, CACurrentMediaTime() - lastOwnEdit > 0.5 else { return }
+        guard !displayed.isEmpty else { return }
+        let gap = CACurrentMediaTime() - lastOwnEdit
+        guard gap > 0.5 else {
+            dropIfFieldEmptied()
+            return
+        }
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        if gap > 1, before.hasSuffix(displayed) {
+            // 앞 글자가 따라오는 문제가 또 나면, iOS가 옛 내용을 알려준 것인지 가리기 위한 기록 (글자 내용은 남기지 않음)
+            Diag.line(String(format: "조합 유지(쉼 %.1f초 · 커서 앞 %d자)", gap, before.count))
+        }
         if !before.hasSuffix(displayed) {
             Diag.count("resetStale")
             Diag.line("조합 끊김(입력창에 조합 글자 없음)")
             resetComposition()
         }
+    }
+
+    /// 마지막 글자를 치자마자 전송하고 0.5초 안에 다음 글자를 치면 위 검사에 안 걸리던 것을 잡는다.
+    /// 우리가 지우고 다시 넣는 순간의 빈 상태와 헷갈리지 않게 마지막 입력 후 0.2초는 건너뛴다.
+    private func dropIfFieldEmptied() {
+        guard !displayed.isEmpty, CACurrentMediaTime() - lastOwnEdit > 0.2,
+              !textDocumentProxy.hasText,
+              (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty else { return }
+        Diag.count("resetStale")
+        Diag.line("조합 끊김(입력창 비워짐, 0.5초 이내)")
+        resetComposition()
     }
 
     private func resetComposition() {
